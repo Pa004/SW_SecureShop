@@ -14,13 +14,17 @@ La configuración local incluye secretos de ejemplo para facilitar el arranque. 
 
 La API base es `http://localhost:8080/api/v1`; puedes probarla con Postman, curl o websocat. Las amenazas y sus controles están documentados en [docs/STRIDE/00_indice.md](docs/STRIDE/00_indice.md).
 
+### Probar con Postman
+
+Importa la colección y el entorno de [postman/](postman/), inicia el stack con Docker Compose y ejecuta la colección completa en orden. El flujo valida los servicios y automatiza el inicio de sesión por rol, la creación de producto/categoría y una orden de prueba. Consulta [postman/README.md](postman/README.md) para los pasos y la configuración de MFA.
+
 Durante el inicio:
 
 - `users-seed` crea los roles y usuarios de demostración. Repetirlo no restablece contraseñas ni recupera cuentas eliminadas.
 - Product Service carga el catálogo de prueba cuando `PRODUCT_ENABLE_SEED=true`.
 - Al crear por primera vez el volumen de MySQL, se ejecuta `order/db/init/01-schema.sql` para preparar tablas, relaciones, restricciones, triggers, procedimientos y permisos de base de datos.
 
-Para borrar los datos y volver a inicializar las bases locales:
+Si ya tenías una base local con los usuarios demo anteriores, el seed no los renombra ni los elimina: crea las nuevas cuentas y conserva los datos existentes. Para borrar todos los datos locales y volver a inicializar las bases, ejecuta:
 
 ```bash
 docker compose down --volumes
@@ -32,9 +36,9 @@ Las cuentas comparten la contraseña definida en `SEED_USERS_PASSWORD` dentro de
 
 | Usuario | Rol | Permisos principales |
 |---|---|---|
-| `jperez` | ADMIN | Gestiona usuarios, roles, productos y categorías; consulta órdenes, pero no las crea |
-| `cvega`, `amendoza` | OPERADOR | Cambia estados de órdenes ajenas; no administra usuarios y solo consulta productos |
-| `mgomez`, `lcastro` | CLIENTE | Crea órdenes y consulta únicamente las propias |
+| `vrios` | ADMIN | Gestiona usuarios, roles, productos y categorías; consulta órdenes, pero no las crea |
+| `sherrera`, `mcardenas` | OPERADOR | Cambia estados de órdenes ajenas; no administra usuarios y solo consulta productos |
+| `dparedes`, `ctorres` | CLIENTE | Crea órdenes y consulta únicamente las propias |
 
 Para dar de alta a un cliente:
 

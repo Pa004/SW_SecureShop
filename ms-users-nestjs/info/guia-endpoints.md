@@ -26,7 +26,7 @@ Content-Type: application/json
 
 ```json
 {
-  "identifier": "jperez",
+  "identifier": "vrios",
   "password": "ClaveSegura2026!"
 }
 ```
@@ -40,8 +40,8 @@ Respuesta:
   "expiresIn": 900,
   "user": {
     "id": "UUID-USUARIO",
-    "username": "jperez",
-    "email": "jperez@example.com",
+    "username": "vrios",
+    "email": "vrios@example.com",
     "roles": [
       "ADMIN"
     ]
@@ -53,7 +53,7 @@ También puedes iniciar sesión con email:
 
 ```json
 {
-  "identifier": "jperez@example.com",
+  "identifier": "vrios@example.com",
   "password": "ClaveSegura2026!"
 }
 ```
@@ -70,8 +70,8 @@ Respuesta:
 ```json
 {
   "userId": "UUID-USUARIO",
-  "username": "jperez",
-  "email": "jperez@example.com",
+  "username": "vrios",
+  "email": "vrios@example.com",
   "roles": [
     "ADMIN"
   ]
@@ -156,10 +156,10 @@ Respuesta:
     {
       "id": "UUID-USUARIO",
       "cedula": "1712345675",
-      "nombres": "Juan Carlos",
-      "apellidos": "Pérez López",
-      "username": "jperez",
-      "email": "jperez@example.com",
+      "nombres": "Valeria",
+      "apellidos": "Ríos Castillo",
+      "username": "vrios",
+      "email": "vrios@example.com",
       "telefono": "0991000001",
       "estado": true,
       "userRoles": [

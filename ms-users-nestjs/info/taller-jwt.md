@@ -15,7 +15,7 @@ El token tendrá solamente:
 ```
 {
   "sub": "UUID-USUARIO",
-  "username": "jperez",
+  "username": "vrios",
   "typ": "access",
   "iat": 1234567890,
   "exp": 1234568790,
@@ -185,14 +185,14 @@ Permitiremos iniciar sesión mediante: `username` o `email`
 Por ejemplo:
 ```
 {
-  "identifier": "jperez",
+  "identifier": "vrios",
   "password": "ClaveSegura2026!"
 }
 ```
 o:
 ```
 {
-  "identifier": "jperez@example.com",
+  "identifier": "vrios@example.com",
   "password": "ClaveSegura2026!"
 }
 ```
@@ -1596,7 +1596,7 @@ Content-Type: application/json
 ```
 ```
 {
-  "identifier": "jperez",
+  "identifier": "vrios",
   "password": "ClaveSegura2026!"
 }
 ```
@@ -1608,8 +1608,8 @@ Content-Type: application/json
   "expiresIn": 900,
   "user": {
     "id": "38b96696-bba8-469c-8df7-54f0cc28e907",
-    "username": "jperez",
-    "email": "jperez@example.com",
+    "username": "vrios",
+    "email": "vrios@example.com",
     "roles": [
       "ADMIN"
     ]

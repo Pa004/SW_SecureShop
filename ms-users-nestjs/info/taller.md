@@ -2305,11 +2305,11 @@ Content-Type: application/json
 ```
 {
   "cedula": "1712345678",
-  "nombres": "Juan Carlos",
-  "apellidos": "Pérez López",
+  "nombres": "Valeria",
+  "apellidos": "Ríos Castillo",
   "fechaNacimiento": "1995-08-15",
-  "username": "jperez",
-  "email": "jperez@example.com",
+  "username": "vrios",
+  "email": "vrios@example.com",
   "password": "Clave-Segura-2026!",
   "estado": true
 }
@@ -2335,8 +2335,8 @@ Si un cliente intenta:
   "nombres": "Juan",
   "apellidos": "Pérez",
   "fechaNacimiento": "1995-08-15",
-  "username": "jperez",
-  "email": "jperez@example.com",
+  "username": "vrios",
+  "email": "vrios@example.com",
   "password": "Clave-Segura-2026!",
   "esAdministrador": true,
   "saldo": 1000000
@@ -2357,11 +2357,11 @@ Es decir, campos no declarados en el DTO no pasan silenciosamente a la capa de p
     {
       "id": "6cef586e-8aa3-4d8c-b8af-ccaa7366e086",
       "cedula": "1712345678",
-      "nombres": "Juan Carlos",
-      "apellidos": "Pérez López",
+      "nombres": "Valeria",
+      "apellidos": "Ríos Castillo",
       "fechaNacimiento": "1995-08-15",
-      "username": "jperez",
-      "email": "jperez@example.com",
+      "username": "vrios",
+      "email": "vrios@example.com",
       "estado": true,
       "version": 1,
       "fechaCreacion": "2026-10-16T15:00:00.000Z",

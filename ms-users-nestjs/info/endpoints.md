@@ -32,7 +32,7 @@ El prefijo general es:
 
 ```json
 {
-  "identifier": "jperez",
+  "identifier": "vrios",
   "password": "ClaveSegura2026!"
 }
 ```
@@ -46,8 +46,8 @@ La respuesta entrega:
   "expiresIn": 900,
   "user": {
     "id": "UUID",
-    "username": "jperez",
-    "email": "jperez@example.com",
+    "username": "vrios",
+    "email": "vrios@example.com",
     "roles": [
       "ADMIN"
     ]
@@ -72,11 +72,11 @@ Content-Type: application/json
 ```json
 {
   "cedula": "1712345678",
-  "nombres": "Juan Carlos",
-  "apellidos": "Pérez López",
+  "nombres": "Elena",
+  "apellidos": "Moya Silva",
   "fechaNacimiento": "1990-05-15",
-  "username": "jperez2",
-  "email": "jperez2@example.com",
+  "username": "emoya",
+  "email": "emoya@example.com",
   "telefono": "0991234567",
   "password": "ClaveSegura2026!",
   "estado": true

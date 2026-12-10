@@ -11,7 +11,7 @@ import {
 describe('política de contraseñas (CWE-521 / CWE-1393)', () => {
   it('acepta una contraseña robusta', () => {
     expect(passwordStrengthError('Clave_Segura_2026')).toBeNull();
-    expect(passwordPolicyError('Clave_Segura_2026', { cedula: '1712345675', username: 'jperez', email: 'jperez@example.com' })).toBeNull();
+    expect(passwordPolicyError('Clave_Segura_2026', { cedula: '1711111110', username: 'vrios', email: 'vrios@example.com' })).toBeNull();
   });
 
   it.each([
@@ -31,7 +31,7 @@ describe('política de contraseñas (CWE-521 / CWE-1393)', () => {
 
   it('rechaza el nombre de usuario y el correo', () => {
     expect(passwordPolicyError('Juan.PerezL2026', { username: 'juan.perezl2026' })).toMatch(/usuario/);
-    expect(passwordPolicyError('Jperez@Example.com', { email: 'jperez@example.com' })).toMatch(/correo/);
+    expect(passwordPolicyError('Vrios@Example.com', { email: 'vrios@example.com' })).toMatch(/correo/);
   });
 
   it('assertPasswordPolicy lanza 400', () => {

@@ -79,37 +79,37 @@ interface SeedUser {
 const usersSeed: readonly SeedUser[] = [
 
   {
-    cedula: '1712345675',
-    nombres: 'Juan Carlos',
-    apellidos: 'Pérez López',
+    cedula: '1711111110',
+    nombres: 'Valeria',
+    apellidos: 'Ríos Castillo',
     fechaNacimiento: '1990-05-15',
-    username: 'jperez',
-    email: 'jperez@example.com',
-    telefono: '0991000001',
+    username: 'vrios',
+    email: 'vrios@example.com',
+    telefono: '0992000001',
     estado: true,
     roles: ['ADMIN'],
   },
 
   {
-    cedula: '1723456784',
-    nombres: 'María Fernanda',
-    apellidos: 'Gómez Ruiz',
+    cedula: '1722222229',
+    nombres: 'Diego',
+    apellidos: 'Paredes Molina',
     fechaNacimiento: '1992-08-20',
-    username: 'mgomez',
-    email: 'mgomez@example.com',
-    telefono: '0991000002',
+    username: 'dparedes',
+    email: 'dparedes@example.com',
+    telefono: '0992000002',
     estado: true,
     roles: ['CLIENTE'],
   },
 
   {
-    cedula: '0503495350',
-    nombres: 'Carlos Andrés',
-    apellidos: 'Vega Torres',
+    cedula: '0501234561',
+    nombres: 'Sofía',
+    apellidos: 'Herrera León',
     fechaNacimiento: '1988-11-10',
-    username: 'cvega',
-    email: 'cvega@example.com',
-    telefono: '0991000003',
+    username: 'sherrera',
+    email: 'sherrera@example.com',
+    telefono: '0992000003',
     estado: true,
     /*
      * Antes tenía CLIENTE + OPERADOR
@@ -119,25 +119,25 @@ const usersSeed: readonly SeedUser[] = [
   },
 
   {
-    cedula: '1102345673',
-    nombres: 'Ana Lucía',
-    apellidos: 'Mendoza Silva',
+    cedula: '0908765431',
+    nombres: 'Mateo',
+    apellidos: 'Cárdenas Ruiz',
     fechaNacimiento: '1995-03-25',
-    username: 'amendoza',
-    email: 'amendoza@example.com',
-    telefono: '0991000004',
+    username: 'mcardenas',
+    email: 'mcardenas@example.com',
+    telefono: '0992000004',
     estado: true,
     roles: ['OPERADOR'],
   },
 
   {
-    cedula: '0912345675',
-    nombres: 'Luis Alberto',
-    apellidos: 'Castro Molina',
+    cedula: '1109876548',
+    nombres: 'Camila',
+    apellidos: 'Torres Vega',
     fechaNacimiento: '1998-07-12',
-    username: 'lcastro',
-    email: 'lcastro@example.com',
-    telefono: '0991000005',
+    username: 'ctorres',
+    email: 'ctorres@example.com',
+    telefono: '0992000005',
     estado: true,
     roles: ['CLIENTE'],
   },
@@ -452,10 +452,9 @@ async function createUserIfMissing(
  * CORREGIR ASIGNACIONES PREVIAS INCOMPATIBLES
  * ============================================================
  *
- * Datos sembrados por versiones anteriores
- * (p. ej. cvega con CLIENTE + OPERADOR): se
- * desactiva el rol activo que choca con los
- * roles definidos para ese usuario del seed.
+ * Si un usuario seed tiene un rol incompatible
+ * con los definidos aquí, se desactiva el rol
+ * activo que genera el conflicto.
  */
 
 async function deactivateLegacyConflicts(

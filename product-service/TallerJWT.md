@@ -50,7 +50,7 @@ Por ejemplo, después de iniciar sesión como:
 
 ```json
 {
-  "identifier": "jperez",
+  "identifier": "vrios",
   "password": "ClaveSegura2026!"
 }
 ```
@@ -64,8 +64,8 @@ se obtiene:
   "expiresIn": 900,
   "user": {
     "id": "UUID",
-    "username": "jperez",
-    "email": "jperez@example.com",
+    "username": "vrios",
+    "email": "vrios@example.com",
     "roles": [
       "ADMIN"
     ]
@@ -85,8 +85,8 @@ debe devolver:
 ```json
 {
   "userId": "UUID",
-  "username": "jperez",
-  "email": "jperez@example.com",
+  "username": "vrios",
+  "email": "vrios@example.com",
   "roles": [
     "ADMIN"
   ]
@@ -915,7 +915,7 @@ POST http://localhost:3001/api/v1/auth/login
 Content-Type: application/json
 
 {
-  "identifier": "jperez",
+  "identifier": "vrios",
   "password": "ClaveSegura2026!"
 }
 ```
@@ -970,7 +970,7 @@ Login:
 
 ```json
 {
-  "identifier": "amendoza",
+  "identifier": "mcardenas",
   "password": "ClaveSegura2026!"
 }
 ```
@@ -1037,7 +1037,7 @@ Login:
 
 ```json
 {
-  "identifier": "mgomez",
+  "identifier": "dparedes",
   "password": "ClaveSegura2026!"
 }
 ```
@@ -1130,7 +1130,7 @@ Product Service devuelve:
 
 Este es un beneficio importante de este diseño.
 
-Supongamos que `jperez` tiene:
+Supongamos que `vrios` tiene:
 
 ```text
 token_version = 0

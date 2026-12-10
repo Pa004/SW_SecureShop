@@ -7,7 +7,7 @@ Esta guía usa el gateway local `http://localhost:8088`. Si aún no levantaste e
 | Variable | Valor inicial |
 | --- | --- |
 | `base_url` | `http://localhost:8088` |
-| `identifier` | `jperez` para las operaciones de administrador |
+| `identifier` | `vrios` para las operaciones de administrador |
 | `password` | Contraseña por defecto de la cuenta, según la tabla que sigue |
 | `mfa_code` | Código recibido por correo o el `DEMO_ACCESS_CODE` local cuando el login devuelve `method: "demo"` |
 | `challenge_id`, `access_token` | Se completan con las respuestas del login |
@@ -24,11 +24,11 @@ Puedes usar el nombre de usuario o el correo como `identifier`. Estas son las cr
 
 | Usuario | Correo | Contraseña por defecto | Roles |
 | --- | --- | --- | --- |
-| `jperez` | `jperez@example.com` | `ClaveSegura2026!` | ADMIN |
-| `amendoza` | `amendoza@example.com` | `ClaveSegura2026!` | OPERADOR |
-| `cvega` | `cvega@example.com` | `ClaveSegura2026!` | OPERADOR, CLIENTE |
-| `mgomez` | `mgomez@example.com` | `ClaveSegura2026!` | CLIENTE |
-| `lcastro` | `lcastro@example.com` | `ClaveSegura2026!` | CLIENTE |
+| `vrios` | `vrios@example.com` | `SEED_USERS_PASSWORD` | ADMIN |
+| `sherrera` | `sherrera@example.com` | `SEED_USERS_PASSWORD` | OPERADOR |
+| `mcardenas` | `mcardenas@example.com` | `SEED_USERS_PASSWORD` | OPERADOR |
+| `dparedes` | `dparedes@example.com` | `SEED_USERS_PASSWORD` | CLIENTE |
+| `ctorres` | `ctorres@example.com` | `SEED_USERS_PASSWORD` | CLIENTE |
 
 Si el login devuelve `method: "demo"`, usa como segundo factor el valor de `DEMO_ACCESS_CODE` de tu `.env` local.
 
@@ -69,7 +69,7 @@ Guarda el `accessToken` de la segunda respuesta y el `user.id` como `user_id`. E
 
 ## 4. Probar usuarios, roles y menús
 
-Agrega el token Bearer a estas solicitudes. Empieza con `jperez`.
+Agrega el token Bearer a estas solicitudes. Empieza con `vrios`.
 
 | Método | Ruta | Qué comprobar |
 | --- | --- | --- |
@@ -135,11 +135,11 @@ Ejemplo para crear un producto. Usa un SKU distinto en cada ejecución.
 
 Para crear una categoría puedes enviar `{"codigo":"QA-API","nombre":"Categoría de prueba"}`. Para vincularla al producto envía `{"product_id":"{{product_id}}","category_id":"{{category_id}}"}` usando los UUID recién creados.
 
-Prueba también `GET /api/v1/products/` sin token y espera `401`. Con la cuenta `mgomez`, la lectura debe funcionar y crear un producto debe devolver `403`.
+Prueba también `GET /api/v1/products/` sin token y espera `401`. Con la cuenta `dparedes`, la lectura debe funcionar y crear un producto debe devolver `403`.
 
 ## 6. Probar pedidos
 
-Pedidos empieza vacío tras reiniciar su base. Todas sus rutas exigen token Bearer. Solo un **CLIENTE** (por ejemplo `mgomez`) crea pedidos: ADMIN y OPERADOR reciben `403`. El dueño del pedido es el usuario del token. Envía **POST `{{base_url}}/api/v1/orders`** con el UUID de un producto obtenido en el paso anterior.
+Pedidos empieza vacío tras reiniciar su base. Todas sus rutas exigen token Bearer. Solo un **CLIENTE** (por ejemplo `dparedes`) crea pedidos: ADMIN y OPERADOR reciben `403`. El dueño del pedido es el usuario del token. Envía **POST `{{base_url}}/api/v1/orders`** con el UUID de un producto obtenido en el paso anterior.
 
 ```json
 {
@@ -155,7 +155,7 @@ Pedidos empieza vacío tras reiniciar su base. Todas sus rutas exigen token Bear
 
 Pedidos valida el usuario con `GET /api/v1/internal/users/{id}` en User Service y cada producto con `GET /api/v1/internal/products/{id}` en Product Service. `sku`, `nombre` y `precio_venta` se copian del producto; el cliente no los envía. Estas rutas internas exigen la cabecera `X-Internal-Api-Key` y el gateway no las publica. Espera `201`. Un usuario o producto inexistente o inactivo devuelve `422`, la falta de stock devuelve `409` y un servicio caído devuelve `503`. Al crear el pedido, el stock se descuenta en la base de productos.
 
-Para cambiar el estado inicia sesión como **OPERADOR** (por ejemplo `cvega`) y envía **PATCH `{{base_url}}/api/v1/orders/{{order_id}}/status`** con `{"status":"CONFIRMED","version":0}`. Transiciones válidas: PENDING → CONFIRMED o CANCELLED, y CONFIRMED → COMPLETED o CANCELLED. Si cancelas, el stock vuelve a productos. Una transición inválida o una `version` desactualizada devuelven `409`. Un OPERADOR no puede cambiar el estado de un pedido propio. Luego consulta **GET `{{base_url}}/api/v1/orders?page=0&size=5`** y busca el pedido en `content`. Esta prueba deja un registro en la base local.
+Para cambiar el estado inicia sesión como **OPERADOR** (por ejemplo `sherrera`) y envía **PATCH `{{base_url}}/api/v1/orders/{{order_id}}/status`** con `{"status":"CONFIRMED","version":0}`. Transiciones válidas: PENDING → CONFIRMED o CANCELLED, y CONFIRMED → COMPLETED o CANCELLED. Si cancelas, el stock vuelve a productos. Una transición inválida o una `version` desactualizada devuelven `409`. Un OPERADOR no puede cambiar el estado de un pedido propio. Luego consulta **GET `{{base_url}}/api/v1/orders?page=0&size=5`** y busca el pedido en `content`. Esta prueba deja un registro en la base local.
 
 ## 7. Interpretar errores comunes
 
