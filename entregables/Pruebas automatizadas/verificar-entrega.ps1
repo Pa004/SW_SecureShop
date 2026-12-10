@@ -19,6 +19,15 @@ function Write-Evidence([string[]]$lines) {
     }
 }
 
+function Get-OutputSummary([object[]]$output, [string]$pattern) {
+    $text = ($output | ForEach-Object { $_.ToString() }) -join "`n"
+    $text = [regex]::Replace($text, "$([char]27)\[[0-?]*[ -/]*[@-~]", '')
+    return @(
+        [regex]::Matches($text, "(?m)^\s*(?:$pattern).*$") |
+            ForEach-Object { $_.Value.Trim() }
+    )
+}
+
 try {
     Set-Location $repositoryRoot
 
@@ -30,9 +39,9 @@ try {
     if ($usersExitCode -ne 0) {
         throw "npm test terminó con código $usersExitCode."
     }
-    $usersSummary = @($usersOutput | Select-String '^\s*(Test Files|Tests|Duration)' | ForEach-Object { $_.Line.Trim() })
+    $usersSummary = @(Get-OutputSummary $usersOutput 'Test Files|Tests|Duration')
     if ($usersSummary.Count -eq 0) {
-        throw 'npm test terminó sin emitir su resumen esperado.'
+        throw "npm test terminó sin emitir su resumen esperado. Salida capturada: $($usersOutput -join ' ')"
     }
     Write-Evidence $usersSummary
 
@@ -44,9 +53,9 @@ try {
     if ($ordersExitCode -ne 0) {
         throw "mvnw test terminó con código $ordersExitCode."
     }
-    $ordersSummary = @($ordersOutput | Select-String '^\[INFO\] (Tests run:|BUILD SUCCESS)' | ForEach-Object { $_.Line.Trim() })
+    $ordersSummary = @(Get-OutputSummary $ordersOutput '\[INFO\] (?:Tests run:|BUILD SUCCESS)')
     if ($ordersSummary.Count -eq 0) {
-        throw 'mvnw test terminó sin emitir su resumen esperado.'
+        throw "mvnw test terminó sin emitir su resumen esperado. Salida capturada: $($ordersOutput -join ' ')"
     }
     Write-Evidence $ordersSummary
 
@@ -59,9 +68,9 @@ try {
     if ($productsExitCode -ne 0) {
         throw "Las pruebas de Products terminaron con código $productsExitCode."
     }
-    $productsSummary = @($productsOutput | Select-String '^\s*Ran \d+ tests?' | ForEach-Object { $_.Line.Trim() })
+    $productsSummary = @(Get-OutputSummary $productsOutput 'Ran \d+ tests?')
     if ($productsSummary.Count -eq 0) {
-        throw 'Las pruebas de Products terminaron sin emitir su resumen esperado.'
+        throw "Las pruebas de Products terminaron sin emitir su resumen esperado. Salida capturada: $($productsOutput -join ' ')"
     }
     Write-Evidence $productsSummary
 

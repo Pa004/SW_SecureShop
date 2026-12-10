@@ -1,0 +1,11 @@
+== Pruebas de Users ==
+Test Files  5 passed (5)
+Tests  31 passed (31)
+Duration  1.46s (transform 430ms, setup 0ms, import 2.35s, tests 152ms, environment 0ms)
+== Pruebas de Orders ==
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.869 s -- in ec.edu.espe.order.OrderApplicationTests
+[INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.507 s -- in ec.edu.espe.order.OrderSecurityTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.303 s -- in ec.edu.espe.order.sync.ReferenceSyncJobTests
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+== Pruebas de Products ==
