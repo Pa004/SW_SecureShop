@@ -9,3 +9,14 @@ Duration  1.46s (transform 430ms, setup 0ms, import 2.35s, tests 152ms, environm
 [INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 == Pruebas de Products ==
+PASS: imagen de Product Service construida
+Ran 3 tests in 0.073s
+== Configuración Compose ==
+PASS: docker compose config --quiet
+== Colecciones Postman ==
+PASS: SecureShop - TOTP con checkpoint (56 requests).
+PASS: SecureShop - Sin MFA (solo desarrollo local) (53 requests).
+== Restricción y rollback en MySQL ==
+PASS: MySQL rechazó quantity=0 mediante ck_items_quantity (ERROR 3819).
+PASS: la transacción revirtió la orden temporal (ROLLBACK_ORDER_COUNT=0).
+RESULTADO: todas las verificaciones finalizaron correctamente.

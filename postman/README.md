@@ -32,7 +32,7 @@ docker compose up -d --build --force-recreate users-seed users gateway
 
 Selecciona **SecureShop - Local - Sin MFA** y ejecuta la colección completa. Con el Compose predeterminado en localhost no hace falta configuración adicional. Los logins deben entregar directamente el token; si el servidor exige TOTP o email, las pruebas fallan en vez de aceptar el desafío como una sesión.
 
-Para repetir una ejecución desde cero, cambia `postman_reset` a `true`; la colección limpia tokens e IDs generados anteriormente.
+Si una ejecución se interrumpe, vuelve a ejecutar la colección sin reiniciarla: los logins se repiten para renovar los tokens y los requests ya completados se omiten. Para repetir todo desde cero, cambia `postman_reset` a `true`; la colección limpia tokens e IDs generados anteriormente.
 
 ## Colección con TOTP y Collection Runner
 

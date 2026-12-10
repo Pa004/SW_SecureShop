@@ -51,6 +51,18 @@ for (const item of exports) {
     new Function(event.script.exec.join("\n"));
   }
 
+  if (!item.totp) {
+    const collectionPreRequest = collection.event
+      .filter(({ listen }) => listen === "prerequest")
+      .map(({ script }) => script.exec.join("\n"))
+      .join("\n");
+    assert.match(
+      collectionPreRequest,
+      /completed\.includes\(pm\.info\.requestName\)\s*&&\s*!pm\.info\.requestName\.startsWith\('Login '\)/,
+      "La colección sin MFA debe renovar sus sesiones al reanudar una ejecución.",
+    );
+  }
+
   assert.equal(
     environment.values.find(({ key }) => key === "mfa_method")?.value,
     item.mode,

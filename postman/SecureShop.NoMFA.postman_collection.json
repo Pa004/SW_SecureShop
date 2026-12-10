@@ -1874,7 +1874,7 @@
           "  pm.environment.set('postman_reset', 'false');",
           "}",
           "const completed = JSON.parse(pm.environment.get('completed_requests') || '[]');",
-          "if (completed.includes(pm.info.requestName)) {",
+          "if (completed.includes(pm.info.requestName) && !pm.info.requestName.startsWith('Login ')) {",
           "  console.log('Request ya completado; se omite: ' + pm.info.requestName);",
           "  pm.execution.skipRequest();",
           "}"
