@@ -12,18 +12,20 @@ import * as argon2 from 'argon2';
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { OAuth2Client } from 'google-auth-library';
-import { IsNull, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
+import QRCode from 'qrcode';
+import { In, IsNull, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity.js';
 import { AuthChallenge } from './auth-challenge.entity.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { AuditLogger } from '../common/audit/audit.service.js';
 import { GmailSender } from './gmail-sender.service.js';
-import { EmailCodeDto, GoogleCompleteDto, GoogleRegisterDto, PasswordChangeRequiredDto } from './verification.dto.js';
+import { EmailCodeDto, GoogleCompleteDto, GoogleRegisterDto, PasswordChangeRequiredDto, TotpCodeDto } from './verification.dto.js';
 import { DuplicateUserException, REGISTER_MESSAGE, UsersService } from '../users/users.service.js';
 import { UserNotices } from '../users/user-notices.service.js';
 import { passwordPolicyError } from '../common/security/password-policy.js';
 import { LoginDto } from './dto/login.dto/login.dto.js';
 import { JwtPayload } from './interfaces/jwt-payload/jwt-payload.interface.js';
+import { decryptTotpSecret, encryptTotpSecret, generateTotpSecret, totpProvisioningUri, verifyTotpCode } from './totp.js';
 
 /*
  * El refresh token se adjunta al resultado con
@@ -120,7 +122,10 @@ export class AuthService implements OnModuleInit {
     const result = await this.afterPrimary(user, true);
     this.audit.log({
       action: 'auth.login', resource: 'session', actorId: user.id,
-      details: { mfaPending: 'requiresEmailCode' in result, passwordChangePending: 'requiresPasswordChange' in result },
+      details: {
+        mfaPending: 'requiresEmailCode' in result || 'requiresTotp' in result || 'requiresTotpEnrollment' in result,
+        passwordChangePending: 'requiresPasswordChange' in result,
+      },
     });
     return result;
   }
@@ -130,7 +135,9 @@ export class AuthService implements OnModuleInit {
     if (!current || current.tokenVersion !== user.tokenVersion) {
       throw new UnauthorizedException('La sesión ha expirado');
     }
-    if (this.configService.get('EMAIL_MFA_ENABLED') !== 'true') return this.completeLogin(current);
+    const mfaMethod = this.mfaMethod();
+    if (mfaMethod === 'none') return this.completeLogin(current);
+    if (mfaMethod === 'totp') return this.startTotpChallenge(current);
 
     const demoCode = allowDemo ? this.demoAccessCode(current) : undefined;
     const code = demoCode ?? String(randomInt(1000000)).padStart(6, '0');
@@ -161,6 +168,7 @@ export class AuthService implements OnModuleInit {
   }
 
   async verifyEmail({ challengeId, code }: EmailCodeDto) {
+    if (this.mfaMethod() !== 'email') throw new UnauthorizedException('El método MFA seleccionado no admite verificación por correo');
     let failedUserId: string | null = null;
     const challenge = await this.challenges.manager.transaction(async manager => {
       const repository = manager.getRepository(AuthChallenge);
@@ -195,6 +203,128 @@ export class AuthService implements OnModuleInit {
     return this.completeLogin(user, true);
   }
 
+  private mfaMethod(): 'email' | 'totp' | 'none' {
+    const configured = this.configService.get<'email' | 'totp' | 'none'>('MFA_METHOD');
+    return configured ?? (this.configService.get('EMAIL_MFA_ENABLED') === 'true' ? 'email' : 'totp');
+  }
+
+  private totpEncryptionKey(): string {
+    return this.configService.getOrThrow<string>('TOTP_ENCRYPTION_KEY');
+  }
+
+  private async startTotpChallenge(user: User) {
+    const state = await this.users.createQueryBuilder('user')
+      .addSelect(['user.totpSecretEncrypted', 'user.totpLastCounter'])
+      .where('user.id = :id AND user.estado = TRUE AND user.fechaEliminacion IS NULL', { id: user.id })
+      .getOne();
+    if (!state || state.tokenVersion !== user.tokenVersion) {
+      throw new UnauthorizedException('La sesión ha expirado');
+    }
+
+    const enrolled = state.totpEnabled && state.totpSecretEncrypted;
+    const kind = enrolled ? 'totp-login' : 'totp-enrollment';
+    const secret = enrolled ? undefined : generateTotpSecret();
+
+    await this.challenges.createQueryBuilder()
+      .delete()
+      .from(AuthChallenge)
+      .where('kind IN (:...kinds)', { kinds: ['totp-login', 'totp-enrollment'] })
+      .andWhere(`payload ->> 'userId' = :userId`, { userId: user.id })
+      .execute();
+
+    const challenge = await this.createChallenge(kind, {
+      userId: user.id,
+      tokenVersion: user.tokenVersion,
+      ...(secret ? { encryptedSecret: encryptTotpSecret(secret, this.totpEncryptionKey()) } : {}),
+    }, 300000);
+
+    if (!secret) return { requiresTotp: true as const, challengeId: challenge.id };
+
+    const otpauthUrl = totpProvisioningUri(secret, user.username);
+    const qrCode = await QRCode.toDataURL(otpauthUrl, { errorCorrectionLevel: 'Q', width: 320 });
+    return {
+      requiresTotpEnrollment: true as const,
+      challengeId: challenge.id,
+      secret,
+      otpauthUrl,
+      qrCode,
+    };
+  }
+
+  async verifyTotp({ challengeId, code }: TotpCodeDto) {
+    if (this.mfaMethod() !== 'totp') throw new UnauthorizedException('El método MFA seleccionado no admite verificación TOTP');
+    let failedUserId: string | null = null;
+    const outcome = await this.challenges.manager.transaction(async manager => {
+      const challenges = manager.getRepository(AuthChallenge);
+      const pending = await challenges.findOne({
+        where: {
+          id: challengeId,
+          kind: In(['totp-login', 'totp-enrollment']),
+          expiresAt: MoreThan(new Date()),
+          attempts: MoreThan(0),
+        },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!pending) return null;
+
+      const user = await manager.createQueryBuilder(User, 'user')
+        .addSelect(['user.totpSecretEncrypted', 'user.totpLastCounter'])
+        .where('user.id = :id AND user.estado = TRUE AND user.fechaEliminacion IS NULL', {
+          id: String(pending.payload.userId),
+        })
+        .setLock('pessimistic_write')
+        .getOne();
+      failedUserId = user?.id ?? String(pending.payload.userId);
+
+      if (!user || user.tokenVersion !== pending.payload.tokenVersion) {
+        await challenges.delete(pending.id);
+        return null;
+      }
+
+      const enrolling = pending.kind === 'totp-enrollment';
+      const encryptedSecret = enrolling ? pending.payload.encryptedSecret : user.totpSecretEncrypted;
+      if (typeof encryptedSecret !== 'string' || (enrolling && user.totpEnabled)) {
+        await challenges.delete(pending.id);
+        return null;
+      }
+
+      const secret = decryptTotpSecret(encryptedSecret, this.totpEncryptionKey());
+      const lastCounter = user.totpLastCounter === null ? -1 : Number(user.totpLastCounter);
+      const acceptedCounter = verifyTotpCode(secret, code, Date.now(), lastCounter);
+      if (acceptedCounter === null) {
+        await challenges.decrement({ id: pending.id }, 'attempts', 1);
+        return null;
+      }
+
+      if (enrolling) {
+        await manager.update(User, { id: user.id }, {
+          totpSecretEncrypted: encryptedSecret,
+          totpEnabled: true,
+          totpLastCounter: String(acceptedCounter),
+        });
+      } else {
+        if (!user.totpEnabled || !user.totpSecretEncrypted) {
+          await challenges.delete(pending.id);
+          return null;
+        }
+        await manager.update(User, { id: user.id }, { totpLastCounter: String(acceptedCounter) });
+      }
+
+      await challenges.delete(pending.id);
+      return { userId: user.id };
+    });
+
+    if (!outcome) {
+      this.audit.log({ action: 'auth.mfa.verify', resource: 'session', actorId: failedUserId, outcome: 'failure', details: { method: 'totp' } });
+      throw new UnauthorizedException('Código incorrecto, expirado o ya utilizado');
+    }
+
+    const user = await this.usersService.findActiveWithRoles(outcome.userId);
+    if (!user) throw new UnauthorizedException('La sesión ha expirado');
+    this.audit.log({ action: 'auth.mfa.verify', resource: 'session', actorId: user.id, details: { method: 'totp' } });
+    return this.completeLogin(user, true);
+  }
+
   /*
    * CWE-1393: una cuenta creada por un
    * administrador no recibe sesión hasta
@@ -213,7 +343,10 @@ export class AuthService implements OnModuleInit {
       .andWhere(`payload ->> 'userId' = :userId`, { userId: user.id })
       .execute();
     const challenge = await this.createChallenge('password-change', {
-      userId: user.id, tokenVersion: user.tokenVersion, mfaVerified: mfaVerified ? '1' : '0',
+      userId: user.id,
+      tokenVersion: user.tokenVersion,
+      mfaVerified: mfaVerified ? '1' : '0',
+      mfaMethod: this.mfaMethod(),
     }, 300000);
     this.audit.log({ action: 'auth.password.change-required', resource: 'session', actorId: user.id, details: { stage: 'challenge' } });
     return { requiresPasswordChange: true as const, challengeId: challenge.id };
@@ -234,6 +367,10 @@ export class AuthService implements OnModuleInit {
       });
       if (!pending) return { status: 'invalid' as const, userId: null, mfaVerified: false };
       const userId = String(pending.payload.userId);
+      if (pending.payload.mfaMethod !== this.mfaMethod()) {
+        await repository.delete(pending.id);
+        return { status: 'invalid' as const, userId, mfaVerified: false };
+      }
 
       const users = manager.getRepository(User);
       const user = await users.createQueryBuilder('user')
@@ -330,7 +467,9 @@ export class AuthService implements OnModuleInit {
       const result = await this.afterPrimary(linked);
       this.audit.log({
         action: 'auth.login.google', resource: 'session', actorId: linked.id,
-        details: { mfaPending: 'requiresEmailCode' in result },
+        details: {
+          mfaPending: 'requiresEmailCode' in result || 'requiresTotp' in result || 'requiresTotpEnrollment' in result,
+        },
       });
       return result;
     }
@@ -412,8 +551,12 @@ export class AuthService implements OnModuleInit {
       expiresIn: this.configService.get<number>('JWT_EXPIRES_IN_SECONDS') ?? 900,
       user: { id: user.id, username: user.username, email: user.email, roles: [...new Set(roles)] },
     };
+    const configuredMfaMethod = mfaVerified ? this.mfaMethod() : null;
+    const verifiedMfaMethod = configuredMfaMethod === 'email' || configuredMfaMethod === 'totp'
+      ? configuredMfaMethod
+      : null;
     const token = refreshToken ?? await this.createRefreshToken(
-      this.refreshTokens, user, randomUUID(), mfaVerified ? new Date() : null,
+      this.refreshTokens, user, randomUUID(), verifiedMfaMethod ? new Date() : null, verifiedMfaMethod,
     );
     return Object.assign(session, { [REFRESH_TOKEN]: token } as WithRefreshToken);
   }
@@ -423,6 +566,7 @@ export class AuthService implements OnModuleInit {
     user: User,
     familyId: string,
     mfaVerifiedAt: Date | null = null,
+    mfaMethod: 'email' | 'totp' | null = null,
   ) {
     await repository.delete({ expiresAt: LessThanOrEqual(new Date()) });
     const token = randomBytes(32).toString('base64url');
@@ -433,6 +577,7 @@ export class AuthService implements OnModuleInit {
       tokenHash: sha256(token),
       tokenVersion: user.tokenVersion,
       mfaVerifiedAt,
+      mfaMethod,
       expiresAt: new Date(Date.now() + ttl * 1000),
       revokedAt: null,
     });
@@ -455,10 +600,13 @@ export class AuthService implements OnModuleInit {
       if (!current) return { status: 'invalid' as const, userId: null };
 
       /*
-       * Con MFA activo, la cookie de refresh prueba posesión del
-       * buzón solo si la sesión superó el segundo factor.
+       * Las sesiones deben corresponder al modo MFA seleccionado.
        */
-      if (this.configService.get('EMAIL_MFA_ENABLED') === 'true' && !current.mfaVerifiedAt) {
+      const mfaMethod = this.mfaMethod();
+      const mfaSatisfied = mfaMethod === 'none'
+        ? !current.mfaVerifiedAt && current.mfaMethod === null
+        : !!current.mfaVerifiedAt && current.mfaMethod === mfaMethod;
+      if (!mfaSatisfied) {
         await tokens.delete({ familyId: current.familyId });
         return { status: 'mfa-required' as const, userId: current.userId };
       }
@@ -483,7 +631,7 @@ export class AuthService implements OnModuleInit {
       }
 
       await tokens.update({ id: current.id }, { revokedAt: new Date() });
-      const token = await this.createRefreshToken(tokens, user, current.familyId, current.mfaVerifiedAt);
+      const token = await this.createRefreshToken(tokens, user, current.familyId, current.mfaVerifiedAt, current.mfaMethod);
       return { status: 'rotated' as const, user, token };
     });
 

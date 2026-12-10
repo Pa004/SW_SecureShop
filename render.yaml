@@ -63,6 +63,8 @@ services:
         sync: false
       - key: EMAIL_MFA_ENABLED
         value: "true"
+      - key: MFA_METHOD
+        value: email
 
   - type: pserv
     name: secure-shop-products

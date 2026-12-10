@@ -36,11 +36,14 @@ export class RefreshToken {
   tokenVersion!: number;
 
   /*
-   * Segundo factor superado en esta sesión. Con MFA activo,
-   * un refresh no puede crear una sesión nueva sin él.
+   * Método y momento del segundo factor superado. El refresh
+   * debe corresponder al método actualmente configurado.
    */
   @Column({ name: 'mfa_verified_at', type: 'timestamptz', nullable: true })
   mfaVerifiedAt!: Date | null;
+
+  @Column({ name: 'mfa_method', type: 'varchar', length: 10, nullable: true })
+  mfaMethod!: 'email' | 'totp' | null;
 
   @Index()
   @Column({ name: 'expires_at', type: 'timestamptz' })

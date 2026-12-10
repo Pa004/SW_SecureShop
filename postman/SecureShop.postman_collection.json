@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "f29d65d4-0b69-4a66-b990-1fd878a4d638",
-    "name": "SecureShop - Pruebas end-to-end",
-    "description": "Flujo automatizado para SecureShop local: verifica servicios, inicia sesión como ADMIN/CLIENTE/OPERADOR, crea producto y categoría, crea una orden y la confirma. Ejecuta la colección completa en orden desde Postman Runner. Los registros creados quedan en las bases para poder inspeccionarlos.",
+    "name": "SecureShop - TOTP con checkpoint",
+    "description": "Flujo local end-to-end con TOTP para ADMIN/CLIENTE/OPERADOR. El Collection Runner se detiene en cada desafío; copia el código vigente, verifica el TOTP y vuelve a correr la colección para continuar desde donde quedó. El primer enrolamiento muestra el QR. Requiere MFA_METHOD=totp.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -100,7 +100,10 @@
                 }
               }
             },
-            "url": "{{base_url}}/api/v1/auth/login"
+            "url": "{{base_url}}/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "event": [
             {
@@ -118,22 +121,102 @@
                   "  if (session.user && session.user.id) pm.environment.set('admin_user_id', session.user.id);",
                   "  pm.test('La cuenta tiene rol ADMIN', function () { pm.expect(session.user.roles).to.include('ADMIN'); });",
                   "}",
-                  "if (login.requiresEmailCode) {",
+                  "pm.environment.unset('totp_challenge_id');",
+                  "pm.environment.unset('access_token');",
+                  "pm.environment.unset('admin_token');",
+                  "const expectedMfa = pm.environment.get('mfa_method') || 'totp';",
+                  "if (login.requiresPasswordChange) {",
+                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
+                  "} else if (expectedMfa === 'totp') {",
+                  "  const hasTotpChallenge = login.requiresTotpEnrollment || login.requiresTotp;",
+                  "  pm.test('Login ADMIN exige TOTP antes de entregar sesión', function () { pm.expect(hasTotpChallenge, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
+                  "  if (hasTotpChallenge) {",
+                  "    pm.environment.set('totp_challenge_id', login.challengeId);",
+                  "    pm.environment.set('mfa_login_role', 'admin');",
+                  "    console.warn('Postman Runner detenido por MFA. Ingresa mfa_code, verifica el TOTP y vuelve a ejecutar la colección para continuar.');",
+                  "    pm.execution.setNextRequest(null);",
+                  "    pm.test('Login ADMIN solicita TOTP sin entregar sesión', function () { pm.expect(login.challengeId).to.be.a('string'); });",
+                  "    if (login.requiresTotpEnrollment) {",
+                  "      pm.test('Respuesta de enrolamiento incluye QR y secreto', function () { pm.expect(login.qrCode).to.match(/^data:image\\/png;base64,/); pm.expect(login.secret).to.be.a('string'); });",
+                  "      pm.visualizer.set('<h3>Escanea este QR con tu autenticador</h3><img src=\"{{qrCode}}\" width=\"280\"><p>Secreto manual: <code>{{secret}}</code></p>', { qrCode: login.qrCode, secret: login.secret });",
+                  "    } else {",
+                  "      pm.visualizer.set('<h3>TOTP requerido para ADMIN</h3><p>Copia el código vigente de seis dígitos en <code>mfa_code</code> y envía Auth - verificar TOTP ADMIN.</p>');",
+                  "    }",
+                  "  }",
+                  "} else if (expectedMfa === 'email') {",
+                  "  pm.test('Login ADMIN exige MFA por email antes de entregar sesión', function () { pm.expect(login.requiresEmailCode, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
+                  "  if (login.requiresEmailCode) {",
                   "  const code = pm.environment.get('mfa_code');",
-                  "  pm.test('MFA requiere mfa_code en el environment', function () { pm.expect(code, 'Configura mfa_code; para method=demo usa DEMO_ACCESS_CODE de .env').to.be.a('string').and.not.empty; });",
+                  "  pm.test('MFA por email requiere mfa_code en el environment', function () { pm.expect(code, 'Copia el código recibido por email en mfa_code').to.be.a('string').and.not.empty; });",
                   "  if (code) pm.sendRequest({ url: pm.environment.get('base_url') + '/api/v1/auth/email-code/verify', method: 'POST', header: { 'Content-Type': 'application/json' }, body: { mode: 'raw', raw: JSON.stringify({ challengeId: login.challengeId, code: code }) } }, function (error, response) {",
                   "    pm.test('Verificación MFA ADMIN responde 200', function () { pm.expect(error, String(error)).to.equal(null); pm.expect(response.code).to.equal(200); });",
                   "    if (!error && response.code === 200) saveAdminSession(response.json());",
                   "  });",
-                  "} else if (login.requiresPasswordChange) {",
-                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
+                  "  }",
                   "} else {",
-                  "  saveAdminSession(login);",
+                  "  pm.test('mfa_method debe ser totp o email', function () { pm.expect.fail('Configura mfa_method como totp o email.'); });",
                   "}"
                 ]
               }
             }
           ]
+        },
+        {
+          "name": "Auth - verificar TOTP ADMIN",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('totp_challenge_id') || !pm.environment.get('mfa_code')) {",
+                  "  console.warn('Verificación TOTP omitida: ejecuta el login y copia el código vigente en mfa_code.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Verificación TOTP ADMIN responde 200', function () { pm.response.to.have.status(200); });",
+                  "const session = pm.response.json();",
+                  "if (session.accessToken) {",
+                  "  pm.environment.set('access_token', session.accessToken);",
+                  "  pm.environment.set('admin_token', session.accessToken);",
+                  "  if (session.user && session.user.id) pm.environment.set('admin_user_id', session.user.id);",
+                  "  pm.test('La sesión verificada tiene rol ADMIN', function () { pm.expect(session.user.roles).to.include('ADMIN'); });",
+                  "  pm.environment.unset('totp_challenge_id');",
+                  "  pm.environment.unset('mfa_code');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeId\": \"{{totp_challenge_id}}\",\n  \"code\": \"{{mfa_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/totp/verify",
+            "auth": {
+              "type": "noauth"
+            }
+          }
         },
         {
           "name": "Auth - identidad ADMIN",
@@ -444,7 +527,17 @@
             }
           ]
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{admin_token}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "3. CLIENTE - crear orden",
@@ -468,7 +561,10 @@
                 }
               }
             },
-            "url": "{{base_url}}/api/v1/auth/login"
+            "url": "{{base_url}}/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "event": [
             {
@@ -486,22 +582,102 @@
                   "  if (session.user && session.user.id) pm.environment.set('customer_user_id', session.user.id);",
                   "  pm.test('La cuenta tiene rol CLIENTE', function () { pm.expect(session.user.roles).to.include('CLIENTE'); });",
                   "}",
-                  "if (login.requiresEmailCode) {",
+                  "pm.environment.unset('totp_challenge_id');",
+                  "pm.environment.unset('access_token');",
+                  "pm.environment.unset('customer_token');",
+                  "const expectedMfa = pm.environment.get('mfa_method') || 'totp';",
+                  "if (login.requiresPasswordChange) {",
+                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
+                  "} else if (expectedMfa === 'totp') {",
+                  "  const hasTotpChallenge = login.requiresTotpEnrollment || login.requiresTotp;",
+                  "  pm.test('Login CLIENTE exige TOTP antes de entregar sesión', function () { pm.expect(hasTotpChallenge, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
+                  "  if (hasTotpChallenge) {",
+                  "    pm.environment.set('totp_challenge_id', login.challengeId);",
+                  "    pm.environment.set('mfa_login_role', 'customer');",
+                  "    console.warn('Postman Runner detenido por MFA. Ingresa mfa_code, verifica el TOTP y vuelve a ejecutar la colección para continuar.');",
+                  "    pm.execution.setNextRequest(null);",
+                  "    pm.test('Login CLIENTE solicita TOTP sin entregar sesión', function () { pm.expect(login.challengeId).to.be.a('string'); });",
+                  "    if (login.requiresTotpEnrollment) {",
+                  "      pm.test('Respuesta de enrolamiento incluye QR y secreto', function () { pm.expect(login.qrCode).to.match(/^data:image\\/png;base64,/); pm.expect(login.secret).to.be.a('string'); });",
+                  "      pm.visualizer.set('<h3>Escanea este QR con tu autenticador</h3><img src=\"{{qrCode}}\" width=\"280\"><p>Secreto manual: <code>{{secret}}</code></p>', { qrCode: login.qrCode, secret: login.secret });",
+                  "    } else {",
+                  "      pm.visualizer.set('<h3>TOTP requerido para CLIENTE</h3><p>Copia el código vigente de seis dígitos en <code>mfa_code</code> y envía Auth - verificar TOTP CLIENTE.</p>');",
+                  "    }",
+                  "  }",
+                  "} else if (expectedMfa === 'email') {",
+                  "  pm.test('Login CLIENTE exige MFA por email antes de entregar sesión', function () { pm.expect(login.requiresEmailCode, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
+                  "  if (login.requiresEmailCode) {",
                   "  const code = pm.environment.get('mfa_code');",
-                  "  pm.test('MFA requiere mfa_code en el environment', function () { pm.expect(code, 'Configura mfa_code; para method=demo usa DEMO_ACCESS_CODE de .env').to.be.a('string').and.not.empty; });",
+                  "  pm.test('MFA por email requiere mfa_code en el environment', function () { pm.expect(code, 'Copia el código recibido por email en mfa_code').to.be.a('string').and.not.empty; });",
                   "  if (code) pm.sendRequest({ url: pm.environment.get('base_url') + '/api/v1/auth/email-code/verify', method: 'POST', header: { 'Content-Type': 'application/json' }, body: { mode: 'raw', raw: JSON.stringify({ challengeId: login.challengeId, code: code }) } }, function (error, response) {",
                   "    pm.test('Verificación MFA CLIENTE responde 200', function () { pm.expect(error, String(error)).to.equal(null); pm.expect(response.code).to.equal(200); });",
                   "    if (!error && response.code === 200) saveCustomerSession(response.json());",
                   "  });",
-                  "} else if (login.requiresPasswordChange) {",
-                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
+                  "  }",
                   "} else {",
-                  "  saveCustomerSession(login);",
+                  "  pm.test('mfa_method debe ser totp o email', function () { pm.expect.fail('Configura mfa_method como totp o email.'); });",
                   "}"
                 ]
               }
             }
           ]
+        },
+        {
+          "name": "Auth - verificar TOTP CLIENTE",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('totp_challenge_id') || !pm.environment.get('mfa_code')) {",
+                  "  console.warn('Verificación TOTP omitida: ejecuta el login y copia el código vigente en mfa_code.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Verificación TOTP CLIENTE responde 200', function () { pm.response.to.have.status(200); });",
+                  "const session = pm.response.json();",
+                  "if (session.accessToken) {",
+                  "  pm.environment.set('access_token', session.accessToken);",
+                  "  pm.environment.set('customer_token', session.accessToken);",
+                  "  if (session.user && session.user.id) pm.environment.set('customer_user_id', session.user.id);",
+                  "  pm.test('La sesión verificada tiene rol CLIENTE', function () { pm.expect(session.user.roles).to.include('CLIENTE'); });",
+                  "  pm.environment.unset('totp_challenge_id');",
+                  "  pm.environment.unset('mfa_code');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeId\": \"{{totp_challenge_id}}\",\n  \"code\": \"{{mfa_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/totp/verify",
+            "auth": {
+              "type": "noauth"
+            }
+          }
         },
         {
           "name": "Órdenes - crear orden con el producto generado",
@@ -540,7 +716,17 @@
             }
           ]
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{customer_token}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "4. OPERADOR - confirmar orden",
@@ -564,7 +750,10 @@
                 }
               }
             },
-            "url": "{{base_url}}/api/v1/auth/login"
+            "url": "{{base_url}}/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "event": [
             {
@@ -582,22 +771,102 @@
                   "  if (session.user && session.user.id) pm.environment.set('operator_user_id', session.user.id);",
                   "  pm.test('La cuenta tiene rol OPERADOR', function () { pm.expect(session.user.roles).to.include('OPERADOR'); });",
                   "}",
-                  "if (login.requiresEmailCode) {",
+                  "pm.environment.unset('totp_challenge_id');",
+                  "pm.environment.unset('access_token');",
+                  "pm.environment.unset('operator_token');",
+                  "const expectedMfa = pm.environment.get('mfa_method') || 'totp';",
+                  "if (login.requiresPasswordChange) {",
+                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
+                  "} else if (expectedMfa === 'totp') {",
+                  "  const hasTotpChallenge = login.requiresTotpEnrollment || login.requiresTotp;",
+                  "  pm.test('Login OPERADOR exige TOTP antes de entregar sesión', function () { pm.expect(hasTotpChallenge, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
+                  "  if (hasTotpChallenge) {",
+                  "    pm.environment.set('totp_challenge_id', login.challengeId);",
+                  "    pm.environment.set('mfa_login_role', 'operator');",
+                  "    console.warn('Postman Runner detenido por MFA. Ingresa mfa_code, verifica el TOTP y vuelve a ejecutar la colección para continuar.');",
+                  "    pm.execution.setNextRequest(null);",
+                  "    pm.test('Login OPERADOR solicita TOTP sin entregar sesión', function () { pm.expect(login.challengeId).to.be.a('string'); });",
+                  "    if (login.requiresTotpEnrollment) {",
+                  "      pm.test('Respuesta de enrolamiento incluye QR y secreto', function () { pm.expect(login.qrCode).to.match(/^data:image\\/png;base64,/); pm.expect(login.secret).to.be.a('string'); });",
+                  "      pm.visualizer.set('<h3>Escanea este QR con tu autenticador</h3><img src=\"{{qrCode}}\" width=\"280\"><p>Secreto manual: <code>{{secret}}</code></p>', { qrCode: login.qrCode, secret: login.secret });",
+                  "    } else {",
+                  "      pm.visualizer.set('<h3>TOTP requerido para OPERADOR</h3><p>Copia el código vigente de seis dígitos en <code>mfa_code</code> y envía Auth - verificar TOTP OPERADOR.</p>');",
+                  "    }",
+                  "  }",
+                  "} else if (expectedMfa === 'email') {",
+                  "  pm.test('Login OPERADOR exige MFA por email antes de entregar sesión', function () { pm.expect(login.requiresEmailCode, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
+                  "  if (login.requiresEmailCode) {",
                   "  const code = pm.environment.get('mfa_code');",
-                  "  pm.test('MFA requiere mfa_code en el environment', function () { pm.expect(code, 'Configura mfa_code; para method=demo usa DEMO_ACCESS_CODE de .env').to.be.a('string').and.not.empty; });",
+                  "  pm.test('MFA por email requiere mfa_code en el environment', function () { pm.expect(code, 'Copia el código recibido por email en mfa_code').to.be.a('string').and.not.empty; });",
                   "  if (code) pm.sendRequest({ url: pm.environment.get('base_url') + '/api/v1/auth/email-code/verify', method: 'POST', header: { 'Content-Type': 'application/json' }, body: { mode: 'raw', raw: JSON.stringify({ challengeId: login.challengeId, code: code }) } }, function (error, response) {",
                   "    pm.test('Verificación MFA OPERADOR responde 200', function () { pm.expect(error, String(error)).to.equal(null); pm.expect(response.code).to.equal(200); });",
                   "    if (!error && response.code === 200) saveOperatorSession(response.json());",
                   "  });",
-                  "} else if (login.requiresPasswordChange) {",
-                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
+                  "  }",
                   "} else {",
-                  "  saveOperatorSession(login);",
+                  "  pm.test('mfa_method debe ser totp o email', function () { pm.expect.fail('Configura mfa_method como totp o email.'); });",
                   "}"
                 ]
               }
             }
           ]
+        },
+        {
+          "name": "Auth - verificar TOTP OPERADOR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('totp_challenge_id') || !pm.environment.get('mfa_code')) {",
+                  "  console.warn('Verificación TOTP omitida: ejecuta el login y copia el código vigente en mfa_code.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Verificación TOTP OPERADOR responde 200', function () { pm.response.to.have.status(200); });",
+                  "const session = pm.response.json();",
+                  "if (session.accessToken) {",
+                  "  pm.environment.set('access_token', session.accessToken);",
+                  "  pm.environment.set('operator_token', session.accessToken);",
+                  "  if (session.user && session.user.id) pm.environment.set('operator_user_id', session.user.id);",
+                  "  pm.test('La sesión verificada tiene rol OPERADOR', function () { pm.expect(session.user.roles).to.include('OPERADOR'); });",
+                  "  pm.environment.unset('totp_challenge_id');",
+                  "  pm.environment.unset('mfa_code');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeId\": \"{{totp_challenge_id}}\",\n  \"code\": \"{{mfa_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/totp/verify",
+            "auth": {
+              "type": "noauth"
+            }
+          }
         },
         {
           "name": "Órdenes - confirmar como OPERADOR",
@@ -694,7 +963,51 @@
             }
           ]
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{operator_token}}",
+            "type": "string"
+          }
+        ]
+      }
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.environment.get('postman_reset') === 'true') {",
+          "  for (const key of ['access_token', 'admin_token', 'customer_token', 'operator_token', 'totp_challenge_id', 'run_id', 'product_id', 'category_id', 'product_category_id', 'order_id', 'order_version']) pm.environment.unset(key);",
+          "  if (pm.environment.get('mfa_method') === 'totp') pm.environment.set('mfa_code', ''); else pm.environment.unset('mfa_code');",
+          "  pm.environment.set('completed_requests', '[]');",
+          "  pm.environment.set('postman_reset', 'false');",
+          "}",
+          "const completed = JSON.parse(pm.environment.get('completed_requests') || '[]');",
+          "if (completed.includes(pm.info.requestName)) {",
+          "  console.log('Request ya completado; se omite: ' + pm.info.requestName);",
+          "  pm.execution.skipRequest();",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code >= 200 && pm.response.code < 400) {",
+          "  const completed = JSON.parse(pm.environment.get('completed_requests') || '[]');",
+          "  const name = pm.info.requestName;",
+          "  if (!completed.includes(name)) { completed.push(name); pm.environment.set('completed_requests', JSON.stringify(completed)); }",
+          "}"
+        ]
+      }
     }
   ]
 }

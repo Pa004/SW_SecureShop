@@ -6,7 +6,7 @@ export class AuthChallenge {
   id!: string;
 
   @Column({ type: 'varchar', length: 20 })
-  kind!: 'google-state' | 'google-login' | 'email-code' | 'password-change';
+  kind!: 'google-state' | 'google-login' | 'email-code' | 'password-change' | 'totp-login' | 'totp-enrollment';
 
   @Column({ type: 'jsonb' })
   payload!: Record<string, string | number>;

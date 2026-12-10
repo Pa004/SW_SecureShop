@@ -87,6 +87,8 @@ services:
         GMAIL_REFRESH_TOKEN: ${GMAIL_REFRESH_TOKEN:-}
         DEMO_ACCESS_CODE: ${DEMO_ACCESS_CODE:-}
         EMAIL_MFA_ENABLED: ${EMAIL_MFA_ENABLED:-false}
+        MFA_METHOD: ${MFA_METHOD:-}
+        TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:-replace_with_at_least_32_random_characters}
       DB_USERNAME: users_owner
       DB_PASSWORD: ${USERS_DB_OWNER_PASSWORD:-replace_with_random_users_owner_password}
       DB_SYNCHRONIZE: "true"

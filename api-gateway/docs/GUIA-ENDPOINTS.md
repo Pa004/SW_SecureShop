@@ -56,7 +56,7 @@ Envía **POST `{{base_url}}/api/v1/auth/login`** con este JSON.
 }
 ```
 
-La respuesta es `200`. Si contiene `accessToken`, guárdalo como `access_token`. Si contiene `requiresEmailCode: true`, guarda `challengeId` como `challenge_id` y envía **POST `{{base_url}}/api/v1/auth/email-code/verify`** con este JSON.
+La respuesta es `200`. Si contiene `accessToken`, guárdalo como `access_token`. Con `MFA_METHOD=totp`, el primer login devuelve `requiresTotpEnrollment: true`, `challengeId` y el QR (`qrCode` como data URL); escanéalo desde la app autenticadora. Los logins posteriores devuelven `requiresTotp: true`. En ambos casos envía **POST `{{base_url}}/api/v1/auth/totp/verify`** con `challengeId` y el código vigente de seis dígitos. En modo email (`MFA_METHOD=email`), la respuesta devuelve `requiresEmailCode: true`; guarda `challengeId` como `challenge_id` y envía **POST `{{base_url}}/api/v1/auth/email-code/verify`** con este JSON.
 
 ```json
 {

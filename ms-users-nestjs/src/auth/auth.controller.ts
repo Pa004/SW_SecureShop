@@ -13,7 +13,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import {
-  EmailCodeDto, GoogleCompleteDto, GoogleRegisterDto, PasswordChangeRequiredDto, PasswordResetConfirmDto, PasswordResetRequestDto,
+  EmailCodeDto, GoogleCompleteDto, GoogleRegisterDto, PasswordChangeRequiredDto, PasswordResetConfirmDto, PasswordResetRequestDto, TotpCodeDto,
 } from './verification.dto.js';
 import { PasswordResetService } from '../users/password-reset.service.js';
 import { Throttle } from '@nestjs/throttler';
@@ -111,6 +111,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   async completeGoogle(@Body() dto: GoogleCompleteDto, @Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
     return this.deliver(response, await this.authService.completeGoogle(dto));
   }
 
@@ -161,7 +162,17 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async verifyEmail(@Body() dto: EmailCodeDto, @Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
     return this.deliver(response, await this.authService.verifyEmail(dto));
+  }
+
+  @Public()
+  @Post('totp/verify')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async verifyTotp(@Body() dto: TotpCodeDto, @Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
+    return this.deliver(response, await this.authService.verifyTotp(dto));
   }
 
   /*
@@ -200,6 +211,7 @@ export class AuthController {
     dto: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ) {
+    response.setHeader('Cache-Control', 'no-store');
     return this.deliver(response, await this.authService.login(dto));
   }
 

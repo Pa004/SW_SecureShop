@@ -112,6 +112,18 @@ export class User {
   @Column({ name: 'demo_seed_account', type: 'boolean', default: false })
   demoSeedAccount!: boolean;
 
+  @Exclude()
+  @Column({ name: 'totp_secret_encrypted', type: 'text', nullable: true, select: false })
+  totpSecretEncrypted!: string | null;
+
+  @Exclude()
+  @Column({ name: 'totp_enabled', type: 'boolean', default: false })
+  totpEnabled!: boolean;
+
+  @Exclude()
+  @Column({ name: 'totp_last_counter', type: 'bigint', nullable: true, select: false })
+  totpLastCounter!: string | null;
+
   /*
    * Bloqueo por cuenta (CWE-307):
    * intentos fallidos consecutivos y

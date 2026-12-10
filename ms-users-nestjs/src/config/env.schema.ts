@@ -9,7 +9,7 @@ const optionalSecret = z.preprocess(value => value === '' ? undefined : value, z
  */
 export const PLACEHOLDER_PATTERN = /change_me|replace_with|changeme|secret/i;
 
-export const PLACEHOLDER_CHECKED_KEYS = ['JWT_SECRET', 'PRODUCTS_API_KEY', 'ORDERS_API_KEY', 'SEED_USERS_PASSWORD'] as const;
+export const PLACEHOLDER_CHECKED_KEYS = ['JWT_SECRET', 'PRODUCTS_API_KEY', 'ORDERS_API_KEY', 'SEED_USERS_PASSWORD', 'TOTP_ENCRYPTION_KEY'] as const;
 
 export function placeholderSecrets(configuration: Partial<Record<(typeof PLACEHOLDER_CHECKED_KEYS)[number], string | undefined>>): string[] {
   return PLACEHOLDER_CHECKED_KEYS.filter(key => {
@@ -109,6 +109,11 @@ export const envSchema = z.object({
   GMAIL_REFRESH_TOKEN: optionalSecret,
   DEMO_ACCESS_CODE: z.preprocess(value => value === '' ? undefined : value, z.string().regex(/^[0-9]{6}$/).optional()),
   EMAIL_MFA_ENABLED: z.enum(['true', 'false']).default('false'),
+  MFA_METHOD: z.preprocess(
+    value => value === '' ? undefined : value,
+    z.enum(['email', 'totp', 'none']).optional(),
+  ),
+  TOTP_ENCRYPTION_KEY: optionalSecret,
   SEED_USERS_PASSWORD: optionalSecret,
 }).superRefine((configuration, context) => {
   /*
@@ -117,14 +122,34 @@ export const envSchema = z.object({
    * desarrollo solo se advierte.
    */
   const placeholders = placeholderSecrets(configuration);
+  const mfaMethod = configuration.MFA_METHOD ??
+    (configuration.EMAIL_MFA_ENABLED === 'true' ? 'email' : 'totp');
+
+  if (configuration.EMAIL_MFA_ENABLED === 'true' && configuration.MFA_METHOD && configuration.MFA_METHOD !== 'email') {
+    context.addIssue({
+      code: 'custom',
+      path: ['MFA_METHOD'],
+      message: 'MFA_METHOD=email es obligatorio cuando EMAIL_MFA_ENABLED=true',
+    });
+  }
+
+  if (mfaMethod === 'none' && configuration.NODE_ENV !== 'development') {
+    context.addIssue({
+      code: 'custom',
+      path: ['MFA_METHOD'],
+      message: 'MFA_METHOD=none solo se permite con NODE_ENV=development',
+    });
+  }
+
+  if (mfaMethod === 'totp' && (!configuration.TOTP_ENCRYPTION_KEY || configuration.TOTP_ENCRYPTION_KEY.length < 32)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['TOTP_ENCRYPTION_KEY'],
+      message: 'TOTP_ENCRYPTION_KEY debe tener al menos 32 caracteres aleatorios',
+    });
+  }
+
   if (configuration.NODE_ENV === 'production') {
-    if (configuration.EMAIL_MFA_ENABLED !== 'true') {
-      context.addIssue({
-        code: 'custom',
-        path: ['EMAIL_MFA_ENABLED'],
-        message: 'EMAIL_MFA_ENABLED=true es obligatorio en producción',
-      });
-    }
     for (const key of placeholders) {
       context.addIssue({
         code: 'custom', path: [key],
@@ -134,11 +159,20 @@ export const envSchema = z.object({
     if (configuration.DEMO_ACCESS_CODE) {
       context.addIssue({ code: 'custom', path: ['DEMO_ACCESS_CODE'], message: 'DEMO_ACCESS_CODE no está permitido con NODE_ENV=production' });
     }
-  } else if (placeholders.length) {
+    if (mfaMethod === 'email' && configuration.EMAIL_MFA_ENABLED !== 'true' && configuration.MFA_METHOD !== 'email') {
+      context.addIssue({
+        code: 'custom',
+        path: ['MFA_METHOD'],
+        message: 'Selecciona MFA_METHOD=email o MFA_METHOD=totp en producción',
+      });
+    }
+  }
+
+  if (configuration.NODE_ENV !== 'production' && placeholders.length) {
     console.warn(`[config] ADVERTENCIA: ${placeholders.join(', ')} usa un valor de ejemplo; no lo uses fuera de desarrollo`);
   }
 
-  const needs = configuration.EMAIL_MFA_ENABLED === 'true'
+  const needs = mfaMethod === 'email'
     ? (['GMAIL_SENDER_EMAIL', 'GMAIL_REFRESH_TOKEN', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] as const)
     : [];
   for (const key of needs) {

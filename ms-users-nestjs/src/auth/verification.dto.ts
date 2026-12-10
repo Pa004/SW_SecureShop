@@ -13,6 +13,15 @@ export class EmailCodeDto {
   code!: string;
 }
 
+export class TotpCodeDto {
+  @IsUUID('4')
+  challengeId!: string;
+
+  @IsString()
+  @Matches(/^[0-9]{6}$/)
+  code!: string;
+}
+
 export class GoogleCompleteDto {
   @IsUUID('4')
   ticket!: string;

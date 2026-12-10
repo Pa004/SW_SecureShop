@@ -29,7 +29,7 @@ Introduce los valores en el panel de Render. En las URL, reemplaza los dominios 
 | Pedidos | `SPRING_DATASOURCE_URL` | Por ejemplo, `jdbc:mysql://HOST:3306/order_db?sslMode=VERIFY_IDENTITY`, según el proveedor |
 | Pedidos | `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Usuario y contraseña de MySQL |
 
-Agrega la misma URL de callback a los URI de redirección autorizados del cliente en Google Cloud. El token de Gmail debe corresponder a la cuenta remitente y al cliente OAuth configurado. El Blueprint activa MFA por correo, genera `JWT_SECRET` y conecta los servicios a sus bases PostgreSQL. El primer despliegue de usuarios crea el rol `CLIENTE` para habilitar el registro.
+Agrega la misma URL de callback a los URI de redirección autorizados del cliente en Google Cloud. El token de Gmail debe corresponder a la cuenta remitente y al cliente OAuth configurado. El Blueprint conserva MFA por email (`MFA_METHOD=email`), genera `JWT_SECRET` y conecta los servicios a sus bases PostgreSQL. Para cambiar el despliegue a MFA TOTP, define `MFA_METHOD=totp`, genera una `TOTP_ENCRYPTION_KEY` de alta entropía como secreto del servicio y conserva esa clave estable. El primer despliegue de usuarios crea el rol `CLIENTE` para habilitar el registro.
 
 Si corriges `NEXT_PUBLIC_USERS_API_URL` tras el primer despliegue, selecciona **Save, rebuild, and deploy** para reconstruir el frontend con la URL corregida. [Variables de Docker en Render](https://render.com/docs/docker#environment-variable-translation)
 

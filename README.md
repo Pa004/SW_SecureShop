@@ -16,7 +16,7 @@ La API base es `http://localhost:8080/api/v1`; puedes probarla con Postman, curl
 
 ### Probar con Postman
 
-Importa la colección y el entorno de [postman/](postman/), inicia el stack con Docker Compose y ejecuta la colección completa en orden. El flujo valida los servicios y automatiza el inicio de sesión por rol, la creación de producto/categoría y una orden de prueba. Consulta [postman/README.md](postman/README.md) para los pasos y la configuración de MFA.
+Postman incluye dos recorridos locales: uno completamente automático sin MFA (`MFA_METHOD=none`, solo desarrollo) y otro con TOTP, cuyo Runner se detiene en cada desafío para que ingreses el código y luego continúa al volver a ejecutarlo. Consulta [postman/README.md](postman/README.md) para importar los archivos y cambiar el modo.
 
 Durante el inicio:
 
@@ -43,14 +43,14 @@ Las cuentas comparten la contraseña definida en `SEED_USERS_PASSWORD` dentro de
 Para dar de alta a un cliente:
 
 1. Un ADMIN envía `POST /api/v1/users` con una contraseña inicial de al menos 12 caracteres, distinta de la cédula, el usuario y el correo, y `roleId` asignado a CLIENTE.
-2. En el primer `POST /api/v1/auth/login`, la cuenta aún no obtiene una sesión: recibe `requiresPasswordChange` y un `challengeId`.
-3. Envía `POST /api/v1/auth/password-change-required` con `challengeId` y `newPassword` para elegir la contraseña definitiva y continuar el inicio de sesión.
+2. Con MFA habilitado, verifica TOTP o enrola la app si aún no tiene factor; la API no entrega tokens antes de confirmar MFA.
+3. La cuenta nueva recibe `requiresPasswordChange` después de MFA. Envía `POST /api/v1/auth/password-change-required` con `challengeId` y `newPassword` para elegir la contraseña definitiva y continuar el inicio de sesión.
 
 ### Autenticación multifactor (backend)
 
-El servicio de usuarios aplica el segundo paso después de validar la contraseña: envía un código de seis dígitos al correo y no emite la sesión hasta que se confirme en `POST /api/v1/auth/email-code/verify`. El desafío vence en cinco minutos, permite hasta cinco intentos y se consume al verificarse. En producción, el servicio exige `EMAIL_MFA_ENABLED=true` y la configuración de Gmail/OAuth; sin estas variables, no inicia. El MFA opera en las rutas de autenticación del backend, no requiere cambios de interfaz.
+En Compose el MFA usa TOTP con una aplicación autenticadora (Google Authenticator, Microsoft Authenticator, 1Password u otra compatible). El primer login correcto devuelve un QR y no emite sesión; escanéalo y confirma el código de seis dígitos con `POST /api/v1/auth/totp/verify`. Los siguientes inicios piden el código vigente. El desafío vence en cinco minutos, permite hasta cinco intentos y se consume al verificarse. `MFA_METHOD=email` conserva el método anterior por correo como alternativa configurable; requiere Gmail/OAuth y `EMAIL_MFA_ENABLED=true`. `MFA_METHOD=none` solo se permite con `USERS_NODE_ENV=development` para pruebas locales; desactiva MFA y no debe usarse con datos reales ni en entornos expuestos.
 
-Para habilitarlo localmente, configura Gmail en `.env` y ejecuta `node ms-users-nestjs/scripts/authorize-gmail.mjs`; luego reinicia el servicio `users`. En desarrollo, `DEMO_ACCESS_CODE` se permite solo para cuentas sembradas con correo `@example.com`; no es un segundo factor apropiado para cuentas reales. Los pasos, el flujo HTTP y las limitaciones están en [docs/STRIDE/04_mfa_backend.md](docs/STRIDE/04_mfa_backend.md).
+Configura `TOTP_ENCRYPTION_KEY` en `.env` con un valor aleatorio propio de al menos 32 caracteres (puedes generarlo con `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`) y mantenlo estable: cifra el secreto TOTP guardado en la base. Para producción, usa un secreto de alta entropía y configura `MFA_METHOD=totp`; nunca uses el valor de ejemplo. El flujo y sus controles están descritos en [docs/STRIDE/04_mfa_backend.md](docs/STRIDE/04_mfa_backend.md), y los pasos de Postman en [postman/README.md](postman/README.md).
 
 ### Restablecimiento de contraseña
 

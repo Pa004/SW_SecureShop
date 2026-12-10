@@ -334,6 +334,10 @@ services:
       DEMO_ACCESS_CODE: ${DEMO_ACCESS_CODE:-}
       # Controla si se solicita la verificación por correo.
       EMAIL_MFA_ENABLED: ${EMAIL_MFA_ENABLED:-false}
+      # Selecciona TOTP (predeterminado), email o none solo para desarrollo local.
+      MFA_METHOD: ${MFA_METHOD:-}
+      # Clave estable que cifra secretos TOTP en la base de usuarios.
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:-replace_with_at_least_32_random_characters}
     # Abre las publicaciones de puertos en la máquina anfitriona.
     ports:
       # Publica el puerto interno 3001 solo en la interfaz local. El puerto externo se puede cambiar en .env.
