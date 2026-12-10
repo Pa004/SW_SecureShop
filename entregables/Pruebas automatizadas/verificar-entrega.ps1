@@ -31,7 +31,29 @@ function Get-OutputSummary([object[]]$output, [string]$pattern) {
 try {
     Set-Location $repositoryRoot
 
-    '== Pruebas de Users ==' | Set-Content -Path $evidenceFile -Encoding utf8
+    '== Cantidad de datos Seed ==' | Set-Content -Path $evidenceFile -Encoding utf8
+    $usersSeedSource = Get-Content -Path '.\ms-users-nestjs\src\database\seed.ts' -Raw
+    $usersSeedBlock = [regex]::Match(
+        $usersSeedSource,
+        'const usersSeed[\s\S]*?=\s*\[([\s\S]*?)\r?\n\];'
+    ).Groups[1].Value
+    $productsSeedSource = Get-Content -Path '.\product-service\app\db\seed.py' -Raw
+    $productsSeedBlock = [regex]::Match(
+        $productsSeedSource,
+        'PRODUCTS\s*=\s*\[([\s\S]*?)\r?\n\]'
+    ).Groups[1].Value
+    $ordersSeedSource = Get-Content -Path '.\entregables\Seed\seed-ordenes.ps1' -Raw
+    $seedCounts = @{
+        users = [regex]::Matches($usersSeedBlock, '\busername\s*:').Count
+        products = [regex]::Matches($productsSeedBlock, '"sku"\s*:').Count
+    }
+    if ($seedCounts.users -lt 10 -or $seedCounts.products -lt 10 -or
+        $ordersSeedSource -notmatch 'foreach\s*\(\$number\s+in\s+1\.\.10\)') {
+        throw "Los seeds deben generar al menos diez usuarios, diez productos y diez órdenes. Conteos encontrados: $($seedCounts | ConvertTo-Json -Compress)"
+    }
+    Write-Evidence @('PASS: los seeds declaran al menos 10 usuarios, 10 productos y 10 órdenes.')
+
+    Write-Evidence @('== Pruebas de Users ==')
     Push-Location 'ms-users-nestjs'
     $usersOutput = npm test 2>&1
     $usersExitCode = $LASTEXITCODE

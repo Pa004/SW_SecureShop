@@ -36,46 +36,53 @@ $products = @(
         -Uri "$apiBase/api/v1/products/?page=1&limit=100" `
         -Headers $headers
 )
-$product = $products |
-    Where-Object { $_.sku -eq 'PROD-002' -and $_.estado -eq $true } |
-    Select-Object -First 1
+$existingOrders = @()
+$ordersPageNumber = 0
+do {
+    $ordersPage = Invoke-RestMethod `
+        -Method Get `
+        -Uri "$apiBase/api/v1/orders?page=$ordersPageNumber&size=100" `
+        -Headers $headers
+    $existingOrders += @($ordersPage.content)
+    $ordersPageNumber++
+} while ($ordersPageNumber -lt [int]$ordersPage.totalPages)
 
-if ($null -eq $product) {
-    throw 'No se encontró el producto activo PROD-002. Ejecuta primero seed-productos.ps1.'
+$existingObservations = @($existingOrders | ForEach-Object { $_.observations })
+
+foreach ($number in 1..10) {
+    $sku = 'PROD-{0:D3}' -f $number
+    $observation = 'SEED-DEMO-ORDER-{0:D3}' -f $number
+    if ($existingObservations -contains $observation) {
+        Write-Output "La orden de demostración $observation ya existe."
+        continue
+    }
+
+    $product = $products |
+        Where-Object { $_.sku -eq $sku -and $_.estado -eq $true } |
+        Select-Object -First 1
+    if ($null -eq $product) {
+        throw "No se encontró el producto activo $sku. Ejecuta primero seed-productos.ps1."
+    }
+    if ($product.stock -lt 1) {
+        throw "El producto $sku no tiene stock para crear la orden de demostración."
+    }
+
+    $orderBody = @{
+        observations = $observation
+        items = @(
+            @{
+                productId = $product.id
+                quantity = 1
+            }
+        )
+    } | ConvertTo-Json -Depth 5
+
+    $order = Invoke-RestMethod `
+        -Method Post `
+        -Uri "$apiBase/api/v1/orders" `
+        -Headers $headers `
+        -ContentType 'application/json' `
+        -Body $orderBody
+
+    Write-Output "Orden de demostración creada: $observation, id $($order.id), estado $($order.status), total $($order.total)."
 }
-if ($product.stock -lt 1) {
-    throw 'El producto PROD-002 no tiene stock para crear la orden de demostración.'
-}
-
-$observation = 'SEED-DEMO-ORDER-001'
-$ordersPage = Invoke-RestMethod `
-    -Method Get `
-    -Uri "$apiBase/api/v1/orders?page=0&size=100" `
-    -Headers $headers
-$existingOrder = @($ordersPage.content) |
-    Where-Object { $_.observations -eq $observation } |
-    Select-Object -First 1
-
-if ($null -ne $existingOrder) {
-    Write-Output "La orden de demostración ya existe: $($existingOrder.id) ($($existingOrder.status))."
-    return
-}
-
-$orderBody = @{
-    observations = $observation
-    items = @(
-        @{
-            productId = $product.id
-            quantity = 1
-        }
-    )
-} | ConvertTo-Json -Depth 5
-
-$order = Invoke-RestMethod `
-    -Method Post `
-    -Uri "$apiBase/api/v1/orders" `
-    -Headers $headers `
-    -ContentType 'application/json' `
-    -Body $orderBody
-
-Write-Output "Orden de demostración creada: $($order.id), estado $($order.status), total $($order.total)."

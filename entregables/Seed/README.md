@@ -6,6 +6,10 @@ Estos scripts preparan datos coherentes usando los seeds que forman parte de cad
 - Productos, categorías y sus relaciones: `product-service/app/db/seed.py`.
 - Órdenes: solicitud autenticada a `POST /api/v1/orders`; no se insertan órdenes directamente en SQL.
 
+## Cantidad de datos de demostración
+
+El seed carga al menos diez registros por servicio: 10 usuarios con roles de prueba, 10 productos y 10 órdenes. También carga 5 categorías y 15 relaciones producto-categoría. Las órdenes usan el cliente `dparedes` y los productos activos `PROD-001` a `PROD-010`; cada una tiene una observación única para evitar duplicados al repetir el script.
+
 ## Inicio desde bases vacías
 
 Desde la raíz del repositorio, si se desea borrar intencionalmente los datos locales anteriores:
@@ -15,7 +19,7 @@ docker compose down --volumes --remove-orphans
 & ".\entregables\Seed\seed-completo.ps1"
 ```
 
-`down --volumes` elimina las bases locales. Omite ese comando si quieres conservar datos. `seed-completo.ps1` levanta Compose y espera los healthchecks, vuelve a ejecutar los seeds idempotentes de usuarios/productos, espera la sincronización de referencias de Orders y crea una orden de ejemplo del cliente `dparedes`.
+`down --volumes` elimina las bases locales. Omite ese comando si quieres conservar datos. `seed-completo.ps1` levanta Compose y espera los healthchecks, vuelve a ejecutar los seeds idempotentes de usuarios/productos, espera la sincronización de referencias de Orders y crea las 10 órdenes de demostración del cliente `dparedes`.
 
 El Compose de desarrollo predeterminado usa `MFA_METHOD=none`. El seed de órdenes vía API requiere ese modo local para iniciar sesión sin una intervención TOTP; no expongas ese modo.
 
@@ -32,7 +36,7 @@ Start-Sleep -Seconds 35
 
 El periodo de espera permite que la tarea de sincronización de referencias de Orders registre usuarios y productos. El tiempo predeterminado de sincronización es 30 segundos y puede configurarse con `REFERENCE_SYNC_INTERVAL`.
 
-Los seeds de usuarios y productos son idempotentes. El seed de órdenes usa una observación fija para no crear otra orden si ya existe una con esa marca.
+Los seeds de usuarios y productos son idempotentes. El seed de órdenes revisa las diez observaciones `SEED-DEMO-ORDER-001` a `SEED-DEMO-ORDER-010` y solo crea las que falten.
 
 ## Credenciales de demostración
 

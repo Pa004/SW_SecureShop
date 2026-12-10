@@ -108,6 +108,56 @@ PRODUCTS = [
         "stock_minimo": 4,
         "estado": True,
     },
+    {
+        "sku": "PROD-006",
+        "nombre": "Webcam Full HD",
+        "descripcion": "Camara web Full HD para videollamadas",
+        "marca": "Logitech",
+        "precio_venta": Decimal("54.90"),
+        "stock": 18,
+        "stock_minimo": 3,
+        "estado": True,
+    },
+    {
+        "sku": "PROD-007",
+        "nombre": "Audifonos Bluetooth",
+        "descripcion": "Audifonos inalambricos con microfono",
+        "marca": "JBL",
+        "precio_venta": Decimal("42.00"),
+        "stock": 24,
+        "stock_minimo": 4,
+        "estado": True,
+    },
+    {
+        "sku": "PROD-008",
+        "nombre": "Memoria USB 64GB",
+        "descripcion": "Unidad USB 3.0 de 64 GB",
+        "marca": "Kingston",
+        "precio_venta": Decimal("12.50"),
+        "stock": 40,
+        "stock_minimo": 8,
+        "estado": True,
+    },
+    {
+        "sku": "PROD-009",
+        "nombre": "Cable Ethernet 5m",
+        "descripcion": "Cable de red categoria 6 de cinco metros",
+        "marca": "TP-Link",
+        "precio_venta": Decimal("8.75"),
+        "stock": 35,
+        "stock_minimo": 6,
+        "estado": True,
+    },
+    {
+        "sku": "PROD-010",
+        "nombre": "Cargador USB-C",
+        "descripcion": "Cargador de pared USB-C de 30 W",
+        "marca": "Anker",
+        "precio_venta": Decimal("21.90"),
+        "stock": 16,
+        "stock_minimo": 3,
+        "estado": True,
+    },
 ]
 
 
@@ -162,6 +212,26 @@ PRODUCT_CATEGORIES = [
     {
         "sku": "PROD-005",
         "category_code": "ALM",
+    },
+    {
+        "sku": "PROD-006",
+        "category_code": "PER",
+    },
+    {
+        "sku": "PROD-007",
+        "category_code": "PER",
+    },
+    {
+        "sku": "PROD-008",
+        "category_code": "ALM",
+    },
+    {
+        "sku": "PROD-009",
+        "category_code": "RED",
+    },
+    {
+        "sku": "PROD-010",
+        "category_code": "ACC",
     },
 ]
 

@@ -1,0 +1,24 @@
+== Cantidad de datos Seed ==
+PASS: los seeds declaran al menos 10 usuarios, 10 productos y 10 órdenes.
+== Pruebas de Users ==
+Test Files  5 passed (5)
+Tests  31 passed (31)
+Duration  1.39s (transform 544ms, setup 0ms, import 2.32s, tests 155ms, environment 0ms)
+== Pruebas de Orders ==
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.945 s -- in ec.edu.espe.order.OrderApplicationTests
+[INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.657 s -- in ec.edu.espe.order.OrderSecurityTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.263 s -- in ec.edu.espe.order.sync.ReferenceSyncJobTests
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+== Pruebas de Products ==
+PASS: imagen de Product Service construida
+Ran 3 tests in 0.071s
+== Configuración Compose ==
+PASS: docker compose config --quiet
+== Colecciones Postman ==
+PASS: SecureShop - TOTP con checkpoint (56 requests).
+PASS: SecureShop - Sin MFA (solo desarrollo local) (53 requests).
+== Restricción y rollback en MySQL ==
+PASS: MySQL rechazó quantity=0 mediante ck_items_quantity (ERROR 3819).
+PASS: la transacción revirtió la orden temporal (ROLLBACK_ORDER_COUNT=0).
+RESULTADO: todas las verificaciones finalizaron correctamente.
