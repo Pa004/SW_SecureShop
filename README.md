@@ -1,6 +1,6 @@
 # SecureShop
 
-SecureShop es una tienda compuesta por servicios de usuarios (NestJS y PostgreSQL), catálogo (FastAPI y PostgreSQL), órdenes y facturas (Spring Boot y MySQL), detrás de un API Gateway Traefik. El alcance es únicamente el backend y los servicios se ejecutan juntos con Docker Compose.
+SecureShop es una tienda compuesta por servicios de usuarios, productos, órdenes y facturas, usando PostgreSQL, FastApi y NestJs.  Detrás de un API Gateway Traefik. El alcance es únicamente el backend y los servicios se ejecutan juntos con Docker Compose.
 
 ## Integrantes y aportes
 
@@ -42,11 +42,11 @@ docker compose down --volumes
 
 Las cuentas comparten la contraseña definida en `SEED_USERS_PASSWORD`. Si no existe `.env`, Compose usa la contraseña local que ya está configurada en el environment Postman **Sin MFA**.
 
-| Usuario                     | Rol      | Permisos principales                                                                   |
-| --------------------------- | -------- | -------------------------------------------------------------------------------------- |
-| `vrios`                   | ADMIN    | Administra usuarios y roles; consulta órdenes y catálogo; no crea órdenes ni modifica productos |
+| Usuario                     | Rol      | Permisos principales                                                                                        |
+| --------------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `vrios`                   | ADMIN    | Administra usuarios y roles; consulta órdenes y catálogo; no crea órdenes ni modifica productos          |
 | `sherrera`, `mcardenas` | OPERADOR | Gestiona productos/categorías y cambia estados de órdenes ajenas; no administra usuarios ni crea órdenes |
-| `dparedes`, `ctorres`   | CLIENTE  | Crea órdenes y consulta únicamente las propias                                       |
+| `dparedes`, `ctorres`   | CLIENTE  | Crea órdenes y consulta únicamente las propias                                                            |
 
 Para dar de alta a un cliente:
 
@@ -109,10 +109,9 @@ Los seeds de Users y Products corren durante el inicio de Compose; el script [se
 
 Consulta [entregables/Seed/README.md](entregables/Seed/README.md) para ejecutar cada seed, el orden, la cuenta demo y la sincronización de referencias entre servicios.
 
-
 ## Pruebas reproducibles
 
-Las pruebas automatizadas están organizadas en [entregables/Pruebas automatizadas/](entregables/Pruebas%20automatizadas/). Para correrlas:
+Las pruebas automatizadas están organizadas en [entregables/Pruebas automatizadas/](<entregables/Pruebas%20automatizadas/>). Para correrlas:
 
 1. Inicia el stack con `docker compose up --build -d --wait` y espera a que Orders sincronice las referencias.
 2. Desde la raíz, ejecuta:
@@ -124,4 +123,4 @@ Las pruebas automatizadas están organizadas en [entregables/Pruebas automatizad
    Ejecuta pruebas de Users, Orders y Products, valida Compose y los scripts Postman, y comprueba el `CHECK` y el rollback en MySQL.
 3. La evidencia queda en `entregables\Pruebas automatizadas\evidencia\validacion-*.log`.
 
-Para ejecutar una comprobación puntual: `node ".\entregables\Pruebas automatizadas\validar-postman.js"` valida los exports; `& ".\entregables\Pruebas automatizadas\validar-integridad-mysql.ps1"` prueba la restricción y el rollback reales (requiere Compose activo y referencias sincronizadas). Consulta [entregables/Pruebas automatizadas/README.md](entregables/Pruebas%20automatizadas/README.md) para detalles y cobertura.
+Para ejecutar una comprobación puntual: `node ".\entregables\Pruebas automatizadas\validar-postman.js"` valida los exports; `& ".\entregables\Pruebas automatizadas\validar-integridad-mysql.ps1"` prueba la restricción y el rollback reales (requiere Compose activo y referencias sincronizadas). Consulta [entregables/Pruebas automatizadas/README.md](<entregables/Pruebas%20automatizadas/README.md>) para detalles y cobertura.
