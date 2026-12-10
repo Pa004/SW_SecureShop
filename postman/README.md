@@ -9,6 +9,18 @@ Para el inicio rápido, importa la colección y el entorno **Sin MFA**. Importa 
 
 Si cambiaste `SEED_USERS_PASSWORD` en `.env`, actualiza `seed_password` en ambos entornos. Ambos apuntan a `http://localhost:8080`; cambia `base_url` si configuraste otro `GATEWAY_PORT`.
 
+## Error «Request could not be sent»
+
+Este error ocurre antes de recibir una respuesta HTTP. Si usas Postman Web, selecciona **Desktop Agent** (no Cloud Agent) o abre la colección en Postman Desktop: el Gateway se publica solo en `localhost` y el Cloud Agent no puede acceder a tu equipo. Confirma también que esté seleccionado el environment correcto y que `base_url` sea `http://localhost:8080`.
+
+Desde PowerShell, comprueba el Gateway:
+
+```powershell
+curl.exe -i http://localhost:8080/ping
+```
+
+La respuesta esperada es `200 OK` con el cuerpo `OK`. Si no responde, verifica `docker compose ps` y levanta el stack con `docker compose up -d --wait`. No hace falta compartir `.env` para diagnosticar este error.
+
 ## Elegir el modo del backend
 
 El Compose local usa `MFA_METHOD=none` por defecto y coincide con el entorno **Sin MFA**. No necesitas cambiar configuración para el inicio rápido. Para pasar al recorrido TOTP, configura el servidor y el entorno Postman con el mismo modo. En PowerShell:
@@ -26,13 +38,16 @@ Si el stack ya está iniciado con otra configuración, aplica el modo local sin 
 ```powershell
 $env:MFA_METHOD = 'none'
 docker compose up -d --build --force-recreate users-seed users gateway
+docker compose exec -T users sh -c 'printf "MFA_METHOD=%s\n" "$MFA_METHOD"'
 ```
+
+El environment de Postman solo selecciona las expectativas de la colección; no cambia el MFA del backend. Antes de ejecutar **Sin MFA**, confirma que el último comando muestre `MFA_METHOD=none`. Si recibes `requiresTotp` o `requiresTotpEnrollment`, el servicio todavía está en TOTP: la colección se detiene en el login y no intenta los endpoints protegidos sin token.
 
 ## Colección sin MFA
 
 Selecciona **SecureShop - Local - Sin MFA** y ejecuta la colección completa. Con el Compose predeterminado en localhost no hace falta configuración adicional. Los logins deben entregar directamente el token; si el servidor exige TOTP o email, las pruebas fallan en vez de aceptar el desafío como una sesión.
 
-Si una ejecución se interrumpe, vuelve a ejecutar la colección sin reiniciarla: los logins se repiten para renovar los tokens y los requests ya completados se omiten. Para repetir todo desde cero, cambia `postman_reset` a `true`; la colección limpia tokens e IDs generados anteriormente.
+Si el Runner recibe `429`, espera al menos 60 segundos antes de reintentar; el login está limitado a cinco intentos por minuto. Si una ejecución se interrumpe por un token vencido, cambia `postman_reset` a `true` para reiniciar el checkpoint y los tokens. Los requests posteriores pueden crear nuevos datos de demostración.
 
 ## Colección con TOTP y Collection Runner
 

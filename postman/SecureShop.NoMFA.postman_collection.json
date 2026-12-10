@@ -113,8 +113,9 @@
                 "exec": [
                   "pm.test('Login ADMIN responde 200', function () { pm.response.to.have.status(200); });",
                   "const login = pm.response.json();",
+                  "if (!login.accessToken) pm.execution.setNextRequest(null);",
                   "function saveAdminSession(session) {",
-                  "  pm.test('Login ADMIN entrega una sesión', function () { pm.expect(session.accessToken, JSON.stringify(session)).to.be.a('string').and.not.empty; });",
+                  "  pm.test('Login ADMIN entrega una sesión', function () { pm.expect(session.accessToken, 'El login no devolvió accessToken.').to.be.a('string').and.not.empty; });",
                   "  if (!session.accessToken) return;",
                   "  pm.environment.set('access_token', session.accessToken);",
                   "  pm.environment.set('admin_token', session.accessToken);",
@@ -128,7 +129,7 @@
                   "if (login.requiresPasswordChange) {",
                   "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
                   "} else {",
-                  "  pm.test('Login ADMIN entrega sesión sin desafío MFA en modo none', function () { pm.expect(expectedMfa).to.equal('none'); pm.expect(login.accessToken, JSON.stringify(login)).to.be.a('string').and.not.empty; pm.expect(Boolean(login.requiresTotpEnrollment || login.requiresTotp || login.requiresEmailCode)).to.equal(false); });",
+                  "  pm.test('Login ADMIN entrega sesión sin desafío MFA en modo none', function () { pm.expect(expectedMfa).to.equal('none'); pm.expect(login.accessToken, 'El backend exige MFA o no emitió sesión.').to.be.a('string').and.not.empty; pm.expect(Boolean(login.requiresTotpEnrollment || login.requiresTotp || login.requiresEmailCode)).to.equal(false); });",
                   "  if (expectedMfa === 'none' && login.accessToken) saveAdminSession(login);",
                   "}"
                 ]
@@ -472,8 +473,9 @@
                 "exec": [
                   "pm.test('Login OPERADOR responde 200', function () { pm.response.to.have.status(200); });",
                   "const login = pm.response.json();",
+                  "if (!login.accessToken) pm.execution.setNextRequest(null);",
                   "function saveOperatorSession(session) {",
-                  "  pm.test('Login OPERADOR entrega una sesión', function () { pm.expect(session.accessToken, JSON.stringify(session)).to.be.a('string').and.not.empty; });",
+                  "  pm.test('Login OPERADOR entrega una sesión', function () { pm.expect(session.accessToken, 'El login no devolvió accessToken.').to.be.a('string').and.not.empty; });",
                   "  if (!session.accessToken) return;",
                   "  pm.environment.set('access_token', session.accessToken);",
                   "  pm.environment.set('operator_token', session.accessToken);",
@@ -487,7 +489,7 @@
                   "if (login.requiresPasswordChange) {",
                   "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
                   "} else {",
-                  "  pm.test('Login OPERADOR entrega sesión sin desafío MFA en modo none', function () { pm.expect(expectedMfa).to.equal('none'); pm.expect(login.accessToken, JSON.stringify(login)).to.be.a('string').and.not.empty; pm.expect(Boolean(login.requiresTotpEnrollment || login.requiresTotp || login.requiresEmailCode)).to.equal(false); });",
+                  "  pm.test('Login OPERADOR entrega sesión sin desafío MFA en modo none', function () { pm.expect(expectedMfa).to.equal('none'); pm.expect(login.accessToken, 'El backend exige MFA o no emitió sesión.').to.be.a('string').and.not.empty; pm.expect(Boolean(login.requiresTotpEnrollment || login.requiresTotp || login.requiresEmailCode)).to.equal(false); });",
                   "  if (expectedMfa === 'none' && login.accessToken) saveOperatorSession(login);",
                   "}"
                 ]
@@ -1022,8 +1024,9 @@
                 "exec": [
                   "pm.test('Login CLIENTE responde 200', function () { pm.response.to.have.status(200); });",
                   "const login = pm.response.json();",
+                  "if (!login.accessToken) pm.execution.setNextRequest(null);",
                   "function saveCustomerSession(session) {",
-                  "  pm.test('Login CLIENTE entrega una sesión', function () { pm.expect(session.accessToken, JSON.stringify(session)).to.be.a('string').and.not.empty; });",
+                  "  pm.test('Login CLIENTE entrega una sesión', function () { pm.expect(session.accessToken, 'El login no devolvió accessToken.').to.be.a('string').and.not.empty; });",
                   "  if (!session.accessToken) return;",
                   "  pm.environment.set('access_token', session.accessToken);",
                   "  pm.environment.set('customer_token', session.accessToken);",
@@ -1037,7 +1040,7 @@
                   "if (login.requiresPasswordChange) {",
                   "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
                   "} else {",
-                  "  pm.test('Login CLIENTE entrega sesión sin desafío MFA en modo none', function () { pm.expect(expectedMfa).to.equal('none'); pm.expect(login.accessToken, JSON.stringify(login)).to.be.a('string').and.not.empty; pm.expect(Boolean(login.requiresTotpEnrollment || login.requiresTotp || login.requiresEmailCode)).to.equal(false); });",
+                  "  pm.test('Login CLIENTE entrega sesión sin desafío MFA en modo none', function () { pm.expect(expectedMfa).to.equal('none'); pm.expect(login.accessToken, 'El backend exige MFA o no emitió sesión.').to.be.a('string').and.not.empty; pm.expect(Boolean(login.requiresTotpEnrollment || login.requiresTotp || login.requiresEmailCode)).to.equal(false); });",
                   "  if (expectedMfa === 'none' && login.accessToken) saveCustomerSession(login);",
                   "}"
                 ]
@@ -1874,7 +1877,7 @@
           "  pm.environment.set('postman_reset', 'false');",
           "}",
           "const completed = JSON.parse(pm.environment.get('completed_requests') || '[]');",
-          "if (completed.includes(pm.info.requestName) && !pm.info.requestName.startsWith('Login ')) {",
+          "if (completed.includes(pm.info.requestName)) {",
           "  console.log('Request ya completado; se omite: ' + pm.info.requestName);",
           "  pm.execution.skipRequest();",
           "}"
@@ -1889,7 +1892,8 @@
           "if (pm.response.code >= 200 && pm.response.code < 400) {",
           "  const completed = JSON.parse(pm.environment.get('completed_requests') || '[]');",
           "  const name = pm.info.requestName;",
-          "  if (!completed.includes(name)) { completed.push(name); pm.environment.set('completed_requests', JSON.stringify(completed)); }",
+          "  const incompleteLogin = name.startsWith('Login ') && !pm.response.json().accessToken;",
+          "  if (!incompleteLogin && !completed.includes(name)) { completed.push(name); pm.environment.set('completed_requests', JSON.stringify(completed)); }",
           "}"
         ]
       }

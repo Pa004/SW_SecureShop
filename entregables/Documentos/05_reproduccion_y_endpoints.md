@@ -19,7 +19,15 @@ Desde la raíz del repositorio:
    Copy-Item .env.example .env
    ```
 
-2. El Compose local usa `MFA_METHOD=none` para el recorrido rápido de demostración. Es solo para desarrollo local. Para TOTP, cambia ese valor a `totp`; el seed automático de órdenes requiere el modo local sin MFA.
+2. El Compose local usa `MFA_METHOD=none` para el recorrido rápido de demostración. El environment de Postman no configura el backend. Si `.env` o una variable de PowerShell activa `totp`, aplica el modo local y recrea Users/Gateway:
+
+   ```powershell
+   $env:MFA_METHOD = 'none'
+   docker compose up -d --build --force-recreate users-seed users gateway
+   docker compose exec -T users sh -c 'printf "MFA_METHOD=%s\n" "$MFA_METHOD"'
+   ```
+
+   Confirma que el último comando muestre `MFA_METHOD=none`. Para TOTP, usa `MFA_METHOD=totp`; el seed automático de órdenes requiere el modo local sin MFA.
 3. Si necesitas empezar con las bases realmente vacías, elimina deliberadamente los volúmenes locales:
 
    ```powershell

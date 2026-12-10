@@ -56,11 +56,28 @@ for (const item of exports) {
       .filter(({ listen }) => listen === "prerequest")
       .map(({ script }) => script.exec.join("\n"))
       .join("\n");
+    const collectionTests = collection.event
+      .filter(({ listen }) => listen === "test")
+      .map(({ script }) => script.exec.join("\n"))
+      .join("\n");
     assert.match(
       collectionPreRequest,
-      /completed\.includes\(pm\.info\.requestName\)\s*&&\s*!pm\.info\.requestName\.startsWith\('Login '\)/,
-      "La colección sin MFA debe renovar sus sesiones al reanudar una ejecución.",
+      /completed\.includes\(pm\.info\.requestName\)/,
+      "La colección sin MFA debe conservar los checkpoints completados.",
     );
+    assert.match(
+      collectionTests,
+      /name\.startsWith\('Login '\)\s*&&\s*!pm\.response\.json\(\)\.accessToken/,
+      "Un login sin sesión no debe marcarse como completado.",
+    );
+    for (const name of ["Login ADMIN", "Login OPERADOR", "Login CLIENTE"]) {
+      const source = requestsByName
+        .get(name)
+        .event.map(({ script }) => script.exec.join("\n"))
+        .join("\n");
+      assert.match(source, /pm\.execution\.setNextRequest\(null\)/);
+      assert.doesNotMatch(source, /JSON\.stringify\((?:login|session)\)/);
+    }
   }
 
   assert.equal(
