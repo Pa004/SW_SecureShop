@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+/usuarios-demo.txt
+/credentials/
+client_secret_*.json
+
+# Credenciales y claves privadas locales (también en subdirectorios)
+**/credentials/
+**/.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
