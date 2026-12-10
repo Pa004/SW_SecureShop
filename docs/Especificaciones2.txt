@@ -1,0 +1,13 @@
+Ustedes ya realizaron la clasificación de sus amenazas según STRIDE. Según STRIDE, ustedes ya tienen sus amenazas que no afectan únicamente a la aplicación, a un componente, a un microservicio, sino afectan a todo el ecosistema de SecureShop, que tiene tres microservicios como tal. Esos tres microservicios, al estar distribuidos, tienen amenazas.
+
+Entonces ¿Qué tienen que hacer? Clasificar sus amenazas utilizando STRIDE. Ya tengo según STRIDE. Luego, utilizo esas amenazas, las voy catalogando utilizando el estándar CWE.
+
+CWF permite identificar la causa o la causa raíz de la amenaza. Ustedes identifican su amenaza como tal. Luego, con CWE, ya le catalogan y a su vez este CWE les va a decir cuál es la causa que ocasiona esa amenaza o qué me va a ocasionar.
+
+Luego, colocan un control preventivo de forma textual lo que ustedes van a implementar. Y luego, finalmente, implementan esos controles en su aplicación SecureShop.
+
+A ver, por ejemplo, usted ha detectado el Tampering, ha detectado que tiene las amenazas CWE, me invento, la 209. ¿Qué controles implementó? Dice, yo implementé tal control en el código, ya no solo en la teoría, sino en el código y demuestra el funcionamiento como tal. Solo backend.
+
+Usted tiene que verificar que esas amenazas, buscar el CWE de esa amenaza, el CWE busca la causa raíz que ocasiona esa amenaza, entonces usted tiene que implementar controles, medidas preventivas para prevenir esa amenaza, primero el teoría con un control preventivo, como tal, y luego ya el control en la práctica, ya en la codificación, en todo SecureShop.
+
+Debe funcionar en cualquier equipo, por eso el Docker compose
