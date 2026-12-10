@@ -12,8 +12,12 @@ import ec.edu.espe.order.entity.OrderStatus;
 import ec.edu.espe.order.exception.BussinessException;
 import ec.edu.espe.order.repository.OrderRepository;
 import ec.edu.espe.order.repository.ReferenceRegistry;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -27,6 +31,7 @@ import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.everyItem;
@@ -106,11 +111,26 @@ class OrderSecurityTests {
 
     @Test
     void noTokenIs401() throws Exception {
-        mvc.perform(get("/api/v1/orders"))
+        var result = mvc.perform(get("/api/v1/orders").header("X-Request-Id", "stride-no-token-01"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("WWW-Authenticate", "Bearer"))
-                .andExpect(header().exists("X-Request-Id"))
-                .andExpect(jsonPath("$.status").value(401));
+                .andExpect(header().string("X-Request-Id", "stride-no-token-01"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andReturn();
+        assertThat(result.getResponse().getContentAsString())
+                .doesNotContain("stackTrace", "java.lang.", "org.springframework");
+    }
+
+    @Test
+    void malformedRequestIdIsReplacedWithSafeIdentifier() throws Exception {
+        var result = mvc.perform(get("/api/v1/orders")
+                        .header("X-Request-Id", "invalid request id"))
+                .andExpect(status().isUnauthorized())
+                .andReturn();
+
+        assertThat(result.getResponse().getHeader("X-Request-Id"))
+                .matches("^[0-9a-fA-F-]{36}$")
+                .isNotEqualTo("invalid request id");
     }
 
     @Test
@@ -192,6 +212,87 @@ class OrderSecurityTests {
         verify(references).registerUser(eq(clientId), eq("cliente"), eq(true));
         verify(references).registerProduct(eq(productId), eq("SKU-9"), eq(true));
         verify(productClient, never()).release(any(), anyList());
+    }
+
+    @Test
+    void clienteCannotSpoofOwnerOrCatalogPriceInOrderPayload() throws Exception {
+        mvc.perform(post("/api/v1/orders")
+                        .header("Authorization", CLIENT_TOKEN)
+                        .header("X-Request-Id", "stride-order-tampering-01")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"observations\":\"forged\",\"userId\":\"" + otherId
+                                + "\",\"total\":0,\"items\":[{\"productId\":\"" + productId
+                                + "\",\"quantity\":2,\"productName\":\"Injected\",\"productSku\":\"FAKE\","
+                                + "\"unitPrice\":0,\"subtotal\":0}]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.userId").value(clientId.toString()))
+                .andExpect(jsonPath("$.total").value(51.00))
+                .andExpect(jsonPath("$.items[0].productName").value("Teclado"))
+                .andExpect(jsonPath("$.items[0].productSku").value("SKU-9"))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(25.50))
+                .andExpect(jsonPath("$.items[0].subtotal").value(51.00));
+    }
+
+    @Test
+    void fifthPendingOrderIsAllowedButSixthIsRejectedBeforeStockReservation() throws Exception {
+        for (int index = 0; index < 4; index++) {
+            save(clientId);
+        }
+        long before = repository.count();
+
+        createAs(CLIENT_TOKEN)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.message").value("Límite de órdenes pendientes alcanzado (5)"));
+
+        assertThat(repository.count()).isEqualTo(before);
+        verify(productClient, never()).reserve(any(), anyList());
+    }
+
+    @Test
+    void requestWithMoreThanOneHundredItemsIsRejectedBeforeDependenciesOrPersistence() throws Exception {
+        String items = IntStream.range(0, 101)
+                .mapToObj(index -> "{\"productId\":\"" + productId + "\",\"quantity\":1}")
+                .collect(java.util.stream.Collectors.joining(","));
+        long before = repository.count();
+
+        mvc.perform(post("/api/v1/orders")
+                        .header("Authorization", CLIENT_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[" + items + "]}"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(repository.count()).isEqualTo(before);
+        verify(productClient, never()).reserve(any(), anyList());
+    }
+
+    @Test
+    void orderCreationAuditContainsActorAndRequestIdWithoutBearerToken() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger("AUDIT");
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            mvc.perform(post("/api/v1/orders")
+                            .header("Authorization", CLIENT_TOKEN)
+                            .header("X-Request-Id", "stride-audit-order-01")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"items\":[{\"productId\":\"" + productId + "\",\"quantity\":1}]}"))
+                    .andExpect(status().isCreated());
+
+            String event = appender.list.stream()
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .filter(message -> message.contains("\"action\":\"order.create\""))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("No se emitió el evento order.create"));
+            assertThat(event)
+                    .contains("\"actorId\":\"" + clientId + "\"")
+                    .contains("\"requestId\":\"stride-audit-order-01\"")
+                    .contains("\"outcome\":\"success\"")
+                    .doesNotContain(CLIENT_TOKEN);
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test
@@ -317,8 +418,9 @@ class OrderSecurityTests {
     private org.springframework.test.web.servlet.ResultActions createAs(String token) throws Exception {
         return mvc.perform(post("/api/v1/orders").header("Authorization", token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"observations\":\"test\",\"items\":[{\"productId\":\"" + productId
-                        + "\",\"quantity\":2}]}"));
+                .content("{\"observations\":\"test\",\"userId\":\"" + otherId
+                        + "\",\"total\":0,\"items\":[{\"productId\":\"" + productId
+                        + "\",\"quantity\":2,\"unitPrice\":0,\"subtotal\":0}]}"));
     }
 
     private org.springframework.test.web.servlet.ResultActions changeStatus(String token, UUID id, String target,

@@ -14,45 +14,61 @@ if ([string]::IsNullOrWhiteSpace($seedPassword)) {
     $seedPassword = 'replace_with_demo_password_2026'
 }
 
-$loginBody = @{
-    identifier = $Username
-    password = $seedPassword
-} | ConvertTo-Json
+$availableClients = @('dparedes', 'ctorres', 'aparedes', 'jcastillo', 'mnavarro')
+if ($Username -notin $availableClients) {
+    throw "Username debe ser una cuenta CLIENTE seed: $($availableClients -join ', ')."
+}
+$otherClient = $availableClients | Where-Object { $_ -ne $Username } | Select-Object -First 1
+$clientUsernames = @($Username, $otherClient)
+$sessions = @{}
+$existingObservations = @{}
 
-$session = Invoke-RestMethod `
-    -Method Post `
-    -Uri "$apiBase/api/v1/auth/login" `
-    -ContentType 'application/json' `
-    -Body $loginBody
+foreach ($clientUsername in $clientUsernames) {
+    $loginBody = @{
+        identifier = $clientUsername
+        password = $seedPassword
+    } | ConvertTo-Json
 
-if ([string]::IsNullOrWhiteSpace($session.accessToken)) {
-    throw 'El login no entregó accessToken. Para este seed local, configura MFA_METHOD=none y vuelve a iniciar Users y Gateway.'
+    $session = Invoke-RestMethod `
+        -Method Post `
+        -Uri "$apiBase/api/v1/auth/login" `
+        -ContentType 'application/json' `
+        -Body $loginBody
+
+    if ([string]::IsNullOrWhiteSpace($session.accessToken)) {
+        throw "El login de $clientUsername no entregó accessToken. Para este seed local, configura MFA_METHOD=none y vuelve a iniciar Users y Gateway."
+    }
+
+    $sessions[$clientUsername] = $session
+    $headers = @{ Authorization = "Bearer $($session.accessToken)" }
+    $ordersPageNumber = 0
+    do {
+        $ordersPage = Invoke-RestMethod `
+            -Method Get `
+            -Uri "$apiBase/api/v1/orders?page=$ordersPageNumber&size=100" `
+            -Headers $headers
+        foreach ($order in $ordersPage.content) {
+            if (-not [string]::IsNullOrWhiteSpace($order.observations)) {
+                $existingObservations[$order.observations] = $true
+            }
+        }
+        $ordersPageNumber++
+    } while ($ordersPageNumber -lt [int]$ordersPage.totalPages)
 }
 
-$headers = @{ Authorization = "Bearer $($session.accessToken)" }
+$firstClient = $clientUsernames[0]
+$productHeaders = @{ Authorization = "Bearer $($sessions[$firstClient].accessToken)" }
 $products = @(
     Invoke-RestMethod `
         -Method Get `
         -Uri "$apiBase/api/v1/products/?page=1&limit=100" `
-        -Headers $headers
+        -Headers $productHeaders
 )
-$existingOrders = @()
-$ordersPageNumber = 0
-do {
-    $ordersPage = Invoke-RestMethod `
-        -Method Get `
-        -Uri "$apiBase/api/v1/orders?page=$ordersPageNumber&size=100" `
-        -Headers $headers
-    $existingOrders += @($ordersPage.content)
-    $ordersPageNumber++
-} while ($ordersPageNumber -lt [int]$ordersPage.totalPages)
-
-$existingObservations = @($existingOrders | ForEach-Object { $_.observations })
 
 foreach ($number in 1..10) {
     $sku = 'PROD-{0:D3}' -f $number
     $observation = 'SEED-DEMO-ORDER-{0:D3}' -f $number
-    if ($existingObservations -contains $observation) {
+    if ($existingObservations.ContainsKey($observation)) {
         Write-Output "La orden de demostración $observation ya existe."
         continue
     }
@@ -77,6 +93,8 @@ foreach ($number in 1..10) {
         )
     } | ConvertTo-Json -Depth 5
 
+    $clientUsername = $clientUsernames[($number - 1) % $clientUsernames.Count]
+    $headers = @{ Authorization = "Bearer $($sessions[$clientUsername].accessToken)" }
     $order = Invoke-RestMethod `
         -Method Post `
         -Uri "$apiBase/api/v1/orders" `
@@ -84,5 +102,5 @@ foreach ($number in 1..10) {
         -ContentType 'application/json' `
         -Body $orderBody
 
-    Write-Output "Orden de demostración creada: $observation, id $($order.id), estado $($order.status), total $($order.total)."
+    Write-Output "Orden de demostración creada: $observation, cliente $clientUsername, id $($order.id), estado $($order.status), total $($order.total)."
 }

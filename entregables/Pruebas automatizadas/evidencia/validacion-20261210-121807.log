@@ -1,0 +1,3 @@
+== Cantidad de datos Seed ==
+PASS: los seeds declaran al menos 10 usuarios, 10 productos y 10 órdenes repartidas entre dos clientes (máximo 5 pendientes por cuenta).
+== Pruebas de Users ==

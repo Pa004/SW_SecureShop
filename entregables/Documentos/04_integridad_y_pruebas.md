@@ -40,9 +40,10 @@ Las llamadas HTTP a servicios tienen timeout de 3 segundos. Un producto/usuario 
 |---|---|---|
 | Creación válida | `clienteCreatesOrderReservingStockAndRegisteringReferences` en [OrderSecurityTests.java](../../order/src/test/java/ec/edu/espe/order/OrderSecurityTests.java). | `201`; propietario del token; estado `PENDING`; total calculado; reserva de stock y referencias registradas. |
 | Falta de autorización | `adminCannotCreateOrder`, `operadorCannotCreateOrder`, `clienteCannotChangeStatus`. | `403`; la operación no modifica la orden ni reserva stock no autorizado. |
-| Datos inválidos | Validación DTO; `missingVersionIs400`, `sortByInternalFieldIs400` y límites en los DTO. | `400` antes de persistir; base de datos sin fila parcial. |
-| Restricción directa de base de datos | Ejecutar `.\pruebas\validar-integridad-mysql.ps1`. | MySQL devuelve `ERROR 3819` por `ck_items_quantity` ante `quantity=0`. |
-| Reversión de transacción | El mismo script inserta una orden temporal y falla al insertar el ítem; ejecuta `ROLLBACK` y consulta el ID temporal. | `ROLLBACK_ORDER_COUNT=0`; ningún registro temporal queda persistido. |
+| Datos inválidos | `requestWithMoreThanOneHundredItemsIsRejectedBeforeDependenciesOrPersistence`, `missingVersionIs400`, `sortByInternalFieldIs400` y límites de DTO. | `400` antes de consultar dependencias o persistir; base sin fila parcial. |
+| Restricción directa de base de datos | Ejecutar `.\entregables\Pruebas automatizadas\validar-integridad-mysql.ps1`. | MySQL rechaza usuario/producto inexistente por triggers y `quantity=0` por `ck_items_quantity` (`ERROR 3819`). |
+| Reversión de transacción | El script MySQL intenta crear órdenes/ítems inválidos dentro de transacciones y consulta cada UUID temporal tras `ROLLBACK`. | Conteos temporales en cero; ningún registro parcial queda persistido. |
+| Límite de órdenes pendientes | `fifthPendingOrderIsAllowedButSixthIsRejectedBeforeStockReservation`. | La sexta orden responde `429`, no se persiste y no invoca reserva de inventario. |
 | Dependencia/compensación | `productServiceDownOnReserveIs503AndCompensates` y `persistenceFailureAfterReserveReleasesStockAndMapsDbValidationTo422`. | `503`/`422`, orden ausente y reserva compensada. |
 | Cambio de estado | `invalidTransitionIs409`, `staleVersionIs409`, `terminalStateCannotChange` y `cancelWhenReleaseFailsIs503AndKeepsStatus`. | `409` para transición/version inválida; fallo de liberación deja estado original. |
 | Alta, listado, consulta y actualización de productos | [`test_products_api.py`](../../product-service/tests/test_products_api.py) ejercita las rutas HTTP de Products con almacenamiento aislado, validación de respuesta y roles. | `201` en alta; `200` al listar/consultar/actualizar; `401/403` sin sesión o con rol no permitido; datos inválidos reciben `422`. |
@@ -55,8 +56,15 @@ Desde la raíz, con Compose activo y referencias ya sincronizadas:
 & ".\entregables\Pruebas automatizadas\verificar-entrega.ps1"
 ```
 
-El script ejecuta Users, Orders y Products, valida `compose.yaml`, compila los scripts Postman, prueba el `CHECK` y el rollback reales en MySQL, y guarda un registro sanitizado en [evidencia](../Pruebas%20automatizadas/evidencia/). La prueba de MySQL usa una transacción con rollback y no deja datos persistentes.
+El script ejecuta Users, Orders y Products, valida `compose.yaml`, compila los scripts Postman, comprueba que Gateway devuelve `404` para la ruta interna, prueba los triggers/checks y rollback reales en MySQL, y guarda un registro en [evidencia](../Pruebas%20automatizadas/evidencia/). Las pruebas de MySQL usan transacciones con rollback y no dejan datos persistentes.
 
-## Cobertura STRIDE: estado honesto
+## Cobertura STRIDE y alcance de la evidencia
 
-Las pruebas existentes cubren autenticación/autorización de Orders, propiedad, creación válida, stock, transiciones, versiones, sincronización de referencias, MFA y configuración. La matriz [02_matriz_stride.md](02_matriz_stride.md) incluye una prueba y resultado esperado para cada una de sus 18 filas, pero algunas son manuales y no están ejecutadas por la suite. No se debe afirmar que cada amenaza STRIDE está cubierta por una prueba automatizada.
+La matriz [02_matriz_stride.md](02_matriz_stride.md) relaciona cada una de las 18 amenazas con controles concretos y pruebas por nombre. Los casos añadidos cubren:
+
+- **Users:** límite/guard del login, challenges TOTP sin emitir sesión, error genérico entre usuario inexistente y contraseña incorrecta, mensaje de reset uniforme, redacción de hashes/tokens en auditoría y validación del request-id.
+- **Orders:** spoofing de propietario/precio, límite de cinco pendientes, rechazo de 101 ítems antes de dependencias/persistencia, respuesta sin stacktrace, request-id válido/malformado y evento de creación con actor/correlación sin Bearer token.
+- **Products:** JSON de auditoría con actor/recurso/resultado/request-id y serialización de valores controlados en una sola línea.
+- **MySQL/Gateway:** rechazo y rollback de referencias inexistentes; verificación de ruta interna no publicada en Gateway; comprobación estructural de los límites configurados para autenticación y tamaño de cuerpo.
+
+La verificación automática comprueba la configuración de rate limit (no ejecuta una ráfaga HTTP), el límite de cuerpo de 5 MiB (no envía un cuerpo >5 MiB) y el formato/aserciones declaradas por los scripts Postman. El Runner completo de Postman y una verificación real de segundo factor TOTP requieren ejecutarse manualmente; no se contabilizan como ejecutados por `validar-postman.js`.

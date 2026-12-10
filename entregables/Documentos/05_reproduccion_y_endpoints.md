@@ -42,7 +42,7 @@ Desde la raíz del repositorio:
    & ".\entregables\Seed\seed-completo.ps1"
    ```
 
-   Este script ejecuta `docker compose up --build -d --wait`, vuelve a ejecutar los seeds idempotentes de Users y Products, espera la sincronización de referencias y crea diez órdenes de demostración por la API como `dparedes`. Los seeds cargan 10 usuarios, 10 productos y 10 órdenes, con datos relacionados entre servicios. La contraseña proviene de `SEED_USERS_PASSWORD`; sin `.env`, el valor por defecto de Compose es únicamente una credencial de demostración.
+   Este script ejecuta `docker compose up --build -d --wait`, vuelve a ejecutar los seeds idempotentes de Users y Products, espera la sincronización de referencias y crea diez órdenes de demostración por la API, distribuidas entre dos clientes seed. Los seeds cargan 10 usuarios, 10 productos y 10 órdenes, con datos relacionados entre servicios; cada cliente recibe como máximo cinco órdenes pendientes. La contraseña proviene de `SEED_USERS_PASSWORD`; sin `.env`, el valor por defecto de Compose es únicamente una credencial de demostración.
 
 También puedes iniciar el stack sin sembrar la orden y ejecutar cada paso:
 
@@ -54,7 +54,7 @@ Start-Sleep -Seconds 35
 & ".\entregables\Seed\seed-ordenes.ps1"
 ```
 
-Las diez órdenes se crean a través de `POST /api/v1/orders`, con el token del cliente y el UUID/precio leídos desde los servicios. No se insertan directamente en MySQL. Las marcas `SEED-DEMO-ORDER-001` a `SEED-DEMO-ORDER-010` evitan duplicarlas si el script se repite.
+Las diez órdenes se crean a través de `POST /api/v1/orders`, con el token de cada cliente y el UUID/precio leídos desde los servicios. No se insertan directamente en MySQL. Las marcas `SEED-DEMO-ORDER-001` a `SEED-DEMO-ORDER-010` evitan duplicarlas si el script se repite; las cuentas se reparten para no superar el límite de cinco órdenes PENDING por cliente.
 
 Los seeds originales viven en [`seed.ts`](../../ms-users-nestjs/src/database/seed.ts), [`seed.py`](../../product-service/app/db/seed.py) y [`01-schema.sql`](../../order/db/init/01-schema.sql). Los scripts ejecutables y el orden de ejecución están en [`entregables/Seed`](../Seed/README.md). Al primer arranque, Compose ejecuta usuarios/roles y productos/categorías; Orders crea el esquema al inicializar el volumen MySQL.
 
@@ -309,7 +309,7 @@ Desde la raíz del repositorio, con Compose activo y referencias sincronizadas:
 & ".\entregables\Pruebas automatizadas\verificar-entrega.ps1"
 ```
 
-El script comprueba que los seeds declaren al menos 10 usuarios, 10 productos y 10 órdenes; ejecuta pruebas de Users, Orders y Products; valida Compose y los scripts de Postman; y verifica de forma real la restricción y el rollback en MySQL. Los registros quedan en [`entregables/Pruebas automatizadas/evidencia`](../Pruebas%20automatizadas/evidencia/). La validación estructural de Postman no sustituye ejecutar el Runner completo; el flujo TOTP se completa manualmente.
+El script comprueba que los seeds declaren al menos 10 usuarios, 10 productos y 10 órdenes repartidas entre dos clientes; ejecuta pruebas de Users, Orders y Products; valida Compose, comprueba que Gateway no exponga `/api/v1/internal`, valida la estructura de las colecciones Postman y verifica triggers/checks con rollback en MySQL. Los registros quedan en [`entregables/Pruebas automatizadas/evidencia`](../Pruebas%20automatizadas/evidencia/). La validación estructural de Postman no sustituye ejecutar el Runner completo; la comprobación de TOTP, rate limit en ráfaga y cuerpo mayor a 5 MiB se realizan manualmente.
 
 ## Fuentes de configuración y seeds
 

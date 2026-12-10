@@ -1,0 +1,35 @@
+== Cantidad de datos Seed ==
+PASS: los seeds declaran al menos 10 usuarios, 10 productos y 10 órdenes repartidas entre dos clientes (máximo 5 pendientes por cuenta).
+== Pruebas de Users ==
+Test Files  6 passed (6)
+Tests  39 passed (39)
+Duration  1.65s (transform 507ms, setup 0ms, import 2.98s, tests 657ms, environment 1ms)
+STRIDE Users: login limitado a 5/min y guard global registrado; challenge TOTP sin sesión;
+errores genéricos para login/reset; redacción de campos sensibles en auditoría; request-id validado.
+== Pruebas de Orders ==
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.714 s -- in ec.edu.espe.order.OrderApplicationTests
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.962 s -- in ec.edu.espe.order.OrderSecurityTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.191 s -- in ec.edu.espe.order.sync.ReferenceSyncJobTests
+[INFO] Tests run: 35, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+STRIDE Orders: spoofing de propietario/precio rechazado por fuente de verdad del servidor;
+máximo de órdenes pendientes, límite de 100 ítems, autorización/IDOR/transiciones y auditoría correlacionada.
+== Pruebas de Products ==
+PASS: imagen de Product Service construida
+Ran 6 tests in 0.068s
+STRIDE Products: eventos JSON incluyen actor/recurso/request-id y la serialización conserva una sola línea.
+== Configuración Compose ==
+PASS: docker compose config --quiet
+== Gateway: rutas internas no publicadas ==
+PASS: GET /api/v1/internal/products/{id} responde 404 en Gateway (ruta interna no publicada).
+== Colecciones Postman ==
+PASS: SecureShop - TOTP con checkpoint (56 requests).
+PASS: SecureShop - Sin MFA (solo desarrollo local) (53 requests).
+PASS: Gateway limita login a 20 solicitudes/minuto y cuerpos a 5 MiB.
+PASS: Gateway no publica rutas /api/v1/internal.
+== Restricción y rollback en MySQL ==
+PASS: MySQL rechazó una orden con usuario inexistente mediante trg_orders_bi y revirtió la transacción.
+PASS: MySQL rechazó un ítem con producto inexistente mediante trg_order_items_bi y revirtió la orden.
+PASS: MySQL rechazó quantity=0 mediante ck_items_quantity (ERROR 3819).
+PASS: la transacción revirtió la orden temporal (ROLLBACK_ORDER_COUNT=0).
+RESULTADO: todas las verificaciones finalizaron correctamente.

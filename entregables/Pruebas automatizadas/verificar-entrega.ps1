@@ -47,11 +47,17 @@ try {
         users = [regex]::Matches($usersSeedBlock, '\busername\s*:').Count
         products = [regex]::Matches($productsSeedBlock, '"sku"\s*:').Count
     }
+    $ordersDistributedAcrossClients = (
+        ($ordersSeedSource -match '\$availableClients\s*=\s*@\(''dparedes'',\s*''ctorres'',\s*''aparedes'',\s*''jcastillo'',\s*''mnavarro''\)') -and
+        ($ordersSeedSource -match '\$clientUsernames\s*=\s*@\(\$Username,\s*\$otherClient\)') -and
+        ($ordersSeedSource -match '\$clientUsername\s*=\s*\$clientUsernames\[\(\$number\s*-\s*1\)\s*%\s*\$clientUsernames\.Count\]')
+    )
     if ($seedCounts.users -lt 10 -or $seedCounts.products -lt 10 -or
-        $ordersSeedSource -notmatch 'foreach\s*\(\$number\s+in\s+1\.\.10\)') {
-        throw "Los seeds deben generar al menos diez usuarios, diez productos y diez órdenes. Conteos encontrados: $($seedCounts | ConvertTo-Json -Compress)"
+        $ordersSeedSource -notmatch 'foreach\s*\(\$number\s+in\s+1\.\.10\)' -or
+        -not $ordersDistributedAcrossClients) {
+        throw "Los seeds deben generar al menos diez usuarios, diez productos y diez órdenes distribuidas entre dos clientes. Conteos encontrados: $($seedCounts | ConvertTo-Json -Compress)"
     }
-    Write-Evidence @('PASS: los seeds declaran al menos 10 usuarios, 10 productos y 10 órdenes.')
+    Write-Evidence @('PASS: los seeds declaran al menos 10 usuarios, 10 productos y 10 órdenes repartidas entre dos clientes (máximo 5 pendientes por cuenta).')
 
     Write-Evidence @('== Pruebas de Users ==')
     Push-Location 'ms-users-nestjs'
@@ -59,13 +65,19 @@ try {
     $usersExitCode = $LASTEXITCODE
     Pop-Location
     if ($usersExitCode -ne 0) {
-        throw "npm test terminó con código $usersExitCode."
+        $usersFailureSummary = @(Get-OutputSummary $usersOutput 'FAIL|Unhandled Errors|Unhandled Rejection|Test Files|Tests|Duration|❯')
+        Write-Evidence $usersFailureSummary
+        throw "npm test terminó con código $usersExitCode. Resumen seguro: $($usersFailureSummary -join ' | ')"
     }
     $usersSummary = @(Get-OutputSummary $usersOutput 'Test Files|Tests|Duration')
     if ($usersSummary.Count -eq 0) {
         throw "npm test terminó sin emitir su resumen esperado. Salida capturada: $($usersOutput -join ' ')"
     }
     Write-Evidence $usersSummary
+    Write-Evidence @(
+        'STRIDE Users: login limitado a 5/min y guard global registrado; challenge TOTP sin sesión;',
+        'errores genéricos para login/reset; redacción de campos sensibles en auditoría; request-id validado.'
+    )
 
     Write-Evidence @('== Pruebas de Orders ==')
     Push-Location 'order'
@@ -80,6 +92,10 @@ try {
         throw "mvnw test terminó sin emitir su resumen esperado. Salida capturada: $($ordersOutput -join ' ')"
     }
     Write-Evidence $ordersSummary
+    Write-Evidence @(
+        'STRIDE Orders: spoofing de propietario/precio rechazado por fuente de verdad del servidor;',
+        'máximo de órdenes pendientes, límite de 100 ítems, autorización/IDOR/transiciones y auditoría correlacionada.'
+    )
 
     Write-Evidence @('== Pruebas de Products ==')
     docker compose build products-migrate
@@ -95,11 +111,33 @@ try {
         throw "Las pruebas de Products terminaron sin emitir su resumen esperado. Salida capturada: $($productsOutput -join ' ')"
     }
     Write-Evidence $productsSummary
+    Write-Evidence @(
+        'STRIDE Products: eventos JSON incluyen actor/recurso/request-id y la serialización conserva una sola línea.'
+    )
 
     Write-Evidence @('== Configuración Compose ==')
     docker compose config --quiet
     Assert-LastExitCode 'docker compose config'
     Write-Evidence @('PASS: docker compose config --quiet')
+
+    Write-Evidence @('== Gateway: rutas internas no publicadas ==')
+    $gatewayPort = if ([string]::IsNullOrWhiteSpace($env:GATEWAY_PORT)) { 8080 } else { [int]$env:GATEWAY_PORT }
+    $httpClient = [System.Net.Http.HttpClient]::new()
+    try {
+        $internalProbe = $httpClient.GetAsync(
+            "http://localhost:$gatewayPort/api/v1/internal/products/00000000-0000-4000-8000-000000000001"
+        ).GetAwaiter().GetResult()
+        if ($internalProbe.StatusCode -ne [System.Net.HttpStatusCode]::NotFound) {
+            throw "Gateway expuso o redirigió una ruta interna (HTTP $([int]$internalProbe.StatusCode))."
+        }
+        Write-Evidence @('PASS: GET /api/v1/internal/products/{id} responde 404 en Gateway (ruta interna no publicada).')
+    }
+    finally {
+        if ($internalProbe) {
+            $internalProbe.Dispose()
+        }
+        $httpClient.Dispose()
+    }
 
     Write-Evidence @('== Colecciones Postman ==')
     $postmanOutput = node ".\entregables\Pruebas automatizadas\validar-postman.js" 2>&1

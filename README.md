@@ -101,7 +101,7 @@ Consulta [entregables/Documentos/05_reproduccion_y_endpoints.md](entregables/Doc
 
 ## Seeds desde bases vacías
 
-Los seeds de Users y Products corren durante el inicio de Compose; el script [seed-completo.ps1](entregables/Seed/seed-completo.ps1) prepara 10 usuarios, 10 productos y 10 órdenes de ejemplo vía API. Para una instalación local realmente vacía, primero elimina deliberadamente los volúmenes con `docker compose down --volumes --remove-orphans` (esto borra los datos locales) y luego ejecuta:
+Los seeds de Users y Products corren durante el inicio de Compose; el script [seed-completo.ps1](entregables/Seed/seed-completo.ps1) prepara 10 usuarios, 10 productos y 10 órdenes de ejemplo vía API. Las órdenes se distribuyen entre dos clientes, cinco por cuenta, para respetar el límite de órdenes pendientes. Para una instalación local realmente vacía, primero elimina deliberadamente los volúmenes con `docker compose down --volumes --remove-orphans` (esto borra los datos locales) y luego ejecuta:
 
 ```powershell
 & ".\entregables\Seed\seed-completo.ps1"

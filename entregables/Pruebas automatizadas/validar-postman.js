@@ -6,6 +6,27 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const compose = fs.readFileSync(path.join(root, "compose.yaml"), "utf8");
 const envExample = fs.readFileSync(path.join(root, ".env.example"), "utf8");
+const gatewayRoutes = fs.readFileSync(path.join(root, "api-gateway", "routes.yml"), "utf8");
+const gatewayPathRules = gatewayRoutes
+  .split(/\r?\n/)
+  .filter((line) => /^\s*Path(?:Regexp)?\(/.test(line))
+  .join("\n");
+
+assert.match(
+  gatewayRoutes,
+  /auth-rate-limit:\s*\r?\n\s+rateLimit:\s*\r?\n\s+average:\s*20\s*\r?\n\s+period:\s*1m/m,
+  "Gateway debe conservar el rate limit estricto para rutas de autenticación.",
+);
+assert.match(
+  gatewayRoutes,
+  /body-limit:\s*\r?\n\s+buffering:\s*\r?\n\s+maxRequestBodyBytes:\s*5242880/m,
+  "Gateway debe limitar el cuerpo de las solicitudes a 5 MiB.",
+);
+assert.doesNotMatch(
+  gatewayPathRules,
+  /\/api\/v1\/internal/i,
+  "Las rutas internas no deben exponerse mediante Gateway.",
+);
 const exports = [
   {
     collection: "postman/SecureShop.postman_collection.json",
@@ -78,6 +99,33 @@ for (const item of exports) {
       assert.match(source, /pm\.execution\.setNextRequest\(null\)/);
       assert.doesNotMatch(source, /JSON\.stringify\((?:login|session)\)/);
     }
+  }
+  if (item.totp) {
+    const loginScripts = ["Login ADMIN", "Login OPERADOR", "Login CLIENTE"]
+      .map((name) => requestsByName.get(name).event
+        .map(({ script }) => script.exec.join("\n"))
+        .join("\n"))
+      .join("\n");
+    assert.match(
+      loginScripts,
+      /requiresTotpEnrollment\s*\|\|\s*login\.requiresTotp/,
+      "Los logins TOTP deben comprobar que el primer factor solo entrega un desafío.",
+    );
+    assert.match(
+      loginScripts,
+      /login\.accessToken\)\.to\.be\.undefined/,
+      "El login TOTP no debe entregar accessToken antes del segundo factor.",
+    );
+    assert.doesNotMatch(
+      loginScripts,
+      /JSON\.stringify\((?:login|session)\)/,
+      "Los errores del login no deben imprimir QR, secreto MFA, token ni sesión.",
+    );
+    assert.doesNotMatch(
+      loginScripts,
+      /pm\.expect\(\s*login\.(?:qrCode|secret)/,
+      "Las aserciones TOTP deben comprobar valores booleanos y no imprimir QR o secretos.",
+    );
   }
 
   assert.equal(
@@ -250,3 +298,6 @@ for (const item of exports) {
 
   console.log(`PASS: ${collection.info.name} (${requests.length} requests).`);
 }
+
+console.log("PASS: Gateway limita login a 20 solicitudes/minuto y cuerpos a 5 MiB.");
+console.log("PASS: Gateway no publica rutas /api/v1/internal.");
