@@ -118,6 +118,13 @@ export const envSchema = z.object({
    */
   const placeholders = placeholderSecrets(configuration);
   if (configuration.NODE_ENV === 'production') {
+    if (configuration.EMAIL_MFA_ENABLED !== 'true') {
+      context.addIssue({
+        code: 'custom',
+        path: ['EMAIL_MFA_ENABLED'],
+        message: 'EMAIL_MFA_ENABLED=true es obligatorio en producción',
+      });
+    }
     for (const key of placeholders) {
       context.addIssue({
         code: 'custom', path: [key],

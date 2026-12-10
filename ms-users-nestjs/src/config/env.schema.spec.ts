@@ -11,10 +11,10 @@ const base = {
 };
 
 describe('envSchema (CWE-798 / CWE-250)', () => {
-  it('por defecto asume producción y DB_SYNCHRONIZE=false', () => {
-    const parsed = envSchema.parse(base);
-    expect(parsed.NODE_ENV).toBe('production');
-    expect(parsed.DB_SYNCHRONIZE).toBe('false');
+  it('sin NODE_ENV asume producción y exige MFA', () => {
+    const result = envSchema.safeParse(base);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.some(issue => issue.path[0] === 'EMAIL_MFA_ENABLED')).toBe(true);
   });
 
   it('detecta valores de ejemplo', () => {
@@ -33,6 +33,32 @@ describe('envSchema (CWE-798 / CWE-250)', () => {
   it('rechaza DEMO_ACCESS_CODE en producción', () => {
     const result = envSchema.safeParse({ ...base, NODE_ENV: 'production', DEMO_ACCESS_CODE: '123456' });
     expect(result.success).toBe(false);
+  });
+
+  it('exige MFA y credenciales de Gmail para producción', () => {
+    const disabled = envSchema.safeParse({ ...base, NODE_ENV: 'production', EMAIL_MFA_ENABLED: 'false' });
+    expect(disabled.success).toBe(false);
+    expect(disabled.error?.issues.some(issue => issue.path[0] === 'EMAIL_MFA_ENABLED')).toBe(true);
+
+    const missingGmail = envSchema.safeParse({ ...base, NODE_ENV: 'production', EMAIL_MFA_ENABLED: 'true' });
+    expect(missingGmail.success).toBe(false);
+    expect(missingGmail.error?.issues.some(issue => issue.path[0] === 'GMAIL_SENDER_EMAIL')).toBe(true);
+    expect(missingGmail.error?.issues.some(issue => issue.path[0] === 'GMAIL_REFRESH_TOKEN')).toBe(true);
+    expect(missingGmail.error?.issues.some(issue => issue.path[0] === 'GOOGLE_CLIENT_ID')).toBe(true);
+    expect(missingGmail.error?.issues.some(issue => issue.path[0] === 'GOOGLE_CLIENT_SECRET')).toBe(true);
+  });
+
+  it('permite producción con MFA y Gmail configurados', () => {
+    const result = envSchema.safeParse({
+      ...base,
+      NODE_ENV: 'production',
+      EMAIL_MFA_ENABLED: 'true',
+      GMAIL_SENDER_EMAIL: 'secure@example.com',
+      GMAIL_REFRESH_TOKEN: 'refresh-token',
+      GOOGLE_CLIENT_ID: 'client-id',
+      GOOGLE_CLIENT_SECRET: 'client-secret',
+    });
+    expect(result.success).toBe(true);
   });
 
   it('en desarrollo solo advierte', () => {

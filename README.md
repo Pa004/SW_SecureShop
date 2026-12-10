@@ -1,78 +1,82 @@
 # SecureShop
 
-Tienda en microservicios: usuarios (NestJS + PostgreSQL), productos (FastAPI + PostgreSQL), órdenes/facturas (Spring Boot + MySQL) y API Gateway (Traefik). Solo backend. Todo se levanta con un solo `docker compose`.
+SecureShop es una tienda compuesta por servicios de usuarios (NestJS y PostgreSQL), catálogo (FastAPI y PostgreSQL), órdenes y facturas (Spring Boot y MySQL), detrás de un API Gateway Traefik. El alcance es únicamente el backend y los servicios se ejecutan juntos con Docker Compose.
 
-## Ejecutar
+## Inicio rápido
 
-Requisitos: Docker con Compose v2.
+Necesitas Docker y Compose v2. Desde esta carpeta, inicia el sistema:
 
 ```bash
 docker compose up --build -d --wait
 ```
 
-El compose trae valores de desarrollo para todos los secretos, así que no hace falta crear `.env`. Para cambiarlos, copia `.env.example` a `.env` (en Windows PowerShell: `Copy-Item .env.example .env`) o exporta las variables antes de ejecutar. El modelado de amenazas está en `docs/STRIDE/00_indice.md`.
+La configuración local incluye secretos de ejemplo para facilitar el arranque. Antes de usarla fuera de desarrollo, crea `.env` a partir de `.env.example` (PowerShell: `Copy-Item .env.example .env`) y reemplaza los valores de ejemplo por secretos propios.
 
-La API está en `http://localhost:8080/api/v1` (solo backend; se prueba con Postman, curl o websocat).
+La API base es `http://localhost:8080/api/v1`; puedes probarla con Postman, curl o websocat. Las amenazas y sus controles están documentados en [docs/STRIDE/00_indice.md](docs/STRIDE/00_indice.md).
 
-Al arrancar, el stack se configura solo:
+Durante el inicio:
 
-- `users-seed` crea los roles y los usuarios de demostración. Es idempotente: no cambia contraseñas ni restaura usuarios borrados.
-- Product Service carga el catálogo de ejemplo (`PRODUCT_ENABLE_SEED=true`).
-- MySQL ejecuta `order/db/init/01-schema.sql` la primera vez que se crea el volumen. El script crea las tablas, las llaves foráneas hacia las tablas de referencia, las restricciones CHECK, los triggers, los procedimientos almacenados y los permisos mínimos.
+- `users-seed` crea los roles y usuarios de demostración. Repetirlo no restablece contraseñas ni recupera cuentas eliminadas.
+- Product Service carga el catálogo de prueba cuando `PRODUCT_ENABLE_SEED=true`.
+- Al crear por primera vez el volumen de MySQL, se ejecuta `order/db/init/01-schema.sql` para preparar tablas, relaciones, restricciones, triggers, procedimientos y permisos de base de datos.
 
-Para reiniciar con datos limpios: `docker compose down --volumes`.
+Para borrar los datos y volver a inicializar las bases locales:
 
-## Usuarios de demostración
+```bash
+docker compose down --volumes
+```
 
-La contraseña de todos es `SEED_USERS_PASSWORD` de `.env`.
+## Cuentas de demostración
 
-| Usuario | Rol | Puede |
+Las cuentas comparten la contraseña definida en `SEED_USERS_PASSWORD` dentro de `.env`.
+
+| Usuario | Rol | Permisos principales |
 |---|---|---|
-| `jperez` | ADMIN | Administrar usuarios, roles, productos y categorías. Ver todas las órdenes. **No** crea órdenes |
-| `cvega`, `amendoza` | OPERADOR (recaudador) | Cambiar el estado de las órdenes, salvo las propias. **Nada** en usuarios; productos solo lectura |
-| `mgomez`, `lcastro` | CLIENTE | Crear órdenes y ver solo las propias |
+| `jperez` | ADMIN | Gestiona usuarios, roles, productos y categorías; consulta órdenes, pero no las crea |
+| `cvega`, `amendoza` | OPERADOR | Cambia estados de órdenes ajenas; no administra usuarios y solo consulta productos |
+| `mgomez`, `lcastro` | CLIENTE | Crea órdenes y consulta únicamente las propias |
 
-Pasos para crear un cliente nuevo:
+Para dar de alta a un cliente:
 
-1. El ADMIN hace `POST /api/v1/users` e incluye en el cuerpo un `password` inicial (12 o más caracteres; no puede contener la cédula, el usuario ni el correo) y `roleId` = CLIENTE.
-2. El primer `POST /api/v1/auth/login` de ese usuario no devuelve sesión: responde `{"requiresPasswordChange": true, "challengeId": ...}`.
-3. El usuario elige su contraseña con `POST /api/v1/auth/password-change-required`, enviando `{"challengeId": ..., "newPassword": ...}`, y recibe la sesión.
+1. Un ADMIN envía `POST /api/v1/users` con una contraseña inicial de al menos 12 caracteres, distinta de la cédula, el usuario y el correo, y `roleId` asignado a CLIENTE.
+2. En el primer `POST /api/v1/auth/login`, la cuenta aún no obtiene una sesión: recibe `requiresPasswordChange` y un `challengeId`.
+3. Envía `POST /api/v1/auth/password-change-required` con `challengeId` y `newPassword` para elegir la contraseña definitiva y continuar el inicio de sesión.
 
-Recuperar contraseña:
+### Autenticación multifactor (backend)
 
-- `POST /api/v1/auth/password-reset/request` siempre responde 202, exista o no la cuenta.
-- En desarrollo y sin Gmail configurado, el token aparece en `docker compose logs users`.
-- Se confirma con `POST /api/v1/auth/password-reset/confirm`, enviando `{"token": ..., "newPassword": ...}`.
+El servicio de usuarios aplica el segundo paso después de validar la contraseña: envía un código de seis dígitos al correo y no emite la sesión hasta que se confirme en `POST /api/v1/auth/email-code/verify`. El desafío vence en cinco minutos, permite hasta cinco intentos y se consume al verificarse. En producción, el servicio exige `EMAIL_MFA_ENABLED=true` y la configuración de Gmail/OAuth; sin estas variables, no inicia. El MFA opera en las rutas de autenticación del backend, no requiere cambios de interfaz.
 
-Un usuario no puede ser CLIENTE y OPERADOR, ni CLIENTE y ADMIN (separación de funciones). La API rechaza esa combinación con `409` y el trigger `trg_user_roles_sod_check` la rechaza en PostgreSQL.
+Para habilitarlo localmente, configura Gmail en `.env` y ejecuta `node ms-users-nestjs/scripts/authorize-gmail.mjs`; luego reinicia el servicio `users`. En desarrollo, `DEMO_ACCESS_CODE` se permite solo para cuentas sembradas con correo `@example.com`; no es un segundo factor apropiado para cuentas reales. Los pasos, el flujo HTTP y las limitaciones están en [docs/STRIDE/04_mfa_backend.md](docs/STRIDE/04_mfa_backend.md).
 
-## Flujo de una orden (factura)
+### Restablecimiento de contraseña
 
-1. `POST /api/v1/orders` con token de CLIENTE: `{"observations":"...","items":[{"productId":"<uuid>","quantity":2}]}`.
-   - El dueño de la orden se toma del token.
-   - Nombre, SKU y precio se toman de Product Service.
-2. Order Service valida el usuario (`/internal/users/{id}`) y cada producto (`/internal/products/{id}`) por API.
-3. Order Service descuenta el stock real con `/internal/products/stock/reserve`. El descuento es todo o nada y no se aplica dos veces.
-4. MySQL registra el usuario y los productos con `sp_registrar_usuario_ref` y `sp_registrar_producto_ref`. Las FK y los triggers rechazan referencias inexistentes o inactivas.
-5. El OPERADOR cambia el estado con `PATCH /api/v1/orders/{id}/status`, enviando `{"status":"CONFIRMED","version":0}`. Transiciones permitidas:
-   - PENDING → CONFIRMED o CANCELLED
-   - CONFIRMED → COMPLETED o CANCELLED
+- `POST /api/v1/auth/password-reset/request` responde siempre `202`, tanto si la cuenta existe como si no.
+- En desarrollo y sin Gmail, el enlace de recuperación se escribe en los logs de `users`.
+- Confirma el cambio con `POST /api/v1/auth/password-reset/confirm`, enviando `token` y `newPassword`.
 
-   Al cancelar, el stock vuelve a productos.
+La asignación de roles aplica separación de funciones: una cuenta no puede combinar CLIENTE con OPERADOR o ADMIN. La API y el trigger `trg_user_roles_sod_check` de PostgreSQL rechazan estas combinaciones con conflicto.
 
-Un cliente puede tener como máximo 5 órdenes PENDING a la vez; con más recibe `429`.
+## Crear y gestionar órdenes
 
-## Stock en tiempo real (WebSocket)
+1. Un CLIENTE crea una orden con `POST /api/v1/orders`, por ejemplo:
+   `{"observations":"...","items":[{"productId":"<uuid>","quantity":2}]}`
+   El servicio obtiene el propietario del JWT y recupera nombre, SKU y precio desde Product Service.
+2. Order Service valida el usuario y cada producto mediante sus endpoints internos.
+3. La reserva de inventario se hace de forma atómica: se aplica completa o no se aplica, y no se duplica.
+4. MySQL registra las referencias con `sp_registrar_usuario_ref` y `sp_registrar_producto_ref`; las claves foráneas y triggers impiden asociar referencias inactivas o inexistentes.
+5. Un OPERADOR modifica el estado con `PATCH /api/v1/orders/{id}/status`, enviando por ejemplo `{"status":"CONFIRMED","version":0}`. Las transiciones permitidas son PENDING → CONFIRMED/CANCELLED y CONFIRMED → COMPLETED/CANCELLED. Cancelar devuelve el inventario reservado.
 
-Endpoint: `ws://localhost:8080/api/v1/ws/stock`.
+Cada cliente puede tener hasta cinco órdenes PENDING simultáneamente; si supera el límite, la API responde `429`.
 
-1. Abre la conexión desde un origen permitido (`WS_ALLOWED_ORIGINS`) o sin cabecera Origin. Un origen distinto se rechaza con 403.
-2. En menos de 5 s envía `{"type":"auth","token":"<JWT>"}`. El servidor responde `{"type":"auth.ok"}`. El token nunca va en la URL.
-3. Recibirás `{"type":"stock.update","reason":"order.reserve|order.release|product.update","order_id":...,"items":[{"product_id","sku","stock"}]}` cada vez que una orden descuente stock o una cancelación lo devuelva.
-4. Envía `{"type":"ping"}` cada cierto tiempo para mantener la conexión abierta.
+## Actualizaciones de stock por WebSocket
 
-Prueba rápida con `websocat`: `websocat ws://localhost:8080/api/v1/ws/stock` y escribe el mensaje de auth.
+El endpoint es `ws://localhost:8080/api/v1/ws/stock`.
 
-Modelado de amenazas STRIDE: índice y orden de los documentos en `docs/STRIDE/00_indice.md`.
+1. Conéctate desde un origen incluido en `WS_ALLOWED_ORIGINS` o sin cabecera Origin; otros orígenes reciben `403`.
+2. En cinco segundos, envía `{"type":"auth","token":"<JWT>"}`. El servidor confirma con `{"type":"auth.ok"}`. No incluyas el token en la URL.
+3. La conexión recibe `stock.update` cuando se reserva o libera inventario o se actualiza un producto.
+4. Envía `{"type":"ping"}` periódicamente para conservar la conexión.
 
-Más detalle: `api-gateway/docs/GUIA-ENDPOINTS.md` y `docs/GUIA-DOCKER-COMPOSE.md`.
+Prueba el canal con `websocat ws://localhost:8080/api/v1/ws/stock` y envía el mensaje de autenticación.
+
+Consulta también [api-gateway/docs/GUIA-ENDPOINTS.md](api-gateway/docs/GUIA-ENDPOINTS.md) y [docs/GUIA-DOCKER-COMPOSE.md](docs/GUIA-DOCKER-COMPOSE.md).

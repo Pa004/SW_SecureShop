@@ -10,6 +10,7 @@ Los archivos están numerados en el orden en que se hizo el trabajo. La numeraci
 | 03 | `03_tabla_stride.tex` | Entregable | Tabla compacta de 6 columnas para el paper (se regenera) |
 | 03 | `03_tabla_stride.docx` | Entregable | La misma tabla en Word (se regenera) |
 | 03 | `03_tabla_stride.pdf` | Entregable | La misma tabla en PDF (se regenera) |
+| 04 | `04_mfa_backend.md` | Control transversal | Amenazas STRIDE vinculadas a CWE, flujo MFA, controles implementados y verificación solo en backend |
 
 Herramientas, sin numerar: `generar_artefactos.py` (genera los tres entregables desde `02_tabla_stride.md`) y `requirements.txt` (sus dependencias).
 
