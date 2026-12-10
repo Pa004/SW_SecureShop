@@ -79,7 +79,7 @@
       ]
     },
     {
-      "name": "2. ADMIN - consultas y catálogo",
+      "name": "2. ADMIN y OPERADOR - usuarios y catálogo",
       "item": [
         {
           "name": "Login ADMIN",
@@ -250,7 +250,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Perfil ADMIN disponible', function () { pm.response.to.have.status(200); });"
+                  "pm.test('Perfil ADMIN disponible', function () { pm.response.to.have.status(200); });",
+                  "const safeResponseProfile = JSON.stringify(pm.response.json());",
+                  "pm.test(\"La respuesta no divulga contraseñas ni secretos MFA\", function () { pm.expect(safeResponseProfile).not.to.match(/\"(?:password|passwordHash|totpSecretEncrypted|refreshToken)\"\\s*:/i); });"
                 ]
               }
             }
@@ -269,11 +271,128 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('ADMIN puede listar usuarios', function () { pm.response.to.have.status(200); });"
+                  "pm.test('ADMIN puede listar usuarios', function () { pm.response.to.have.status(200); });",
+                  "const safeResponseList = JSON.stringify(pm.response.json());",
+                  "pm.test(\"La respuesta no divulga contraseñas ni secretos MFA\", function () { pm.expect(safeResponseList).not.to.match(/\"(?:password|passwordHash|totpSecretEncrypted|refreshToken)\"\\s*:/i); });"
                 ]
               }
             }
           ]
+        },
+        {
+          "name": "Usuarios - POST users sin token responde 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/users",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('POST /users requiere autenticación ADMIN', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usuarios - registro requiere ADMIN",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = String(Date.now()).slice(-8);",
+                  "pm.environment.set('qa_mass_suffix', suffix);",
+                  "pm.environment.set('qa_mass_cedula', '17' + suffix);",
+                  "pm.environment.set('qa_mass_phone', '09' + suffix);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registro de usuario sin ADMIN responde 401', function () { pm.response.to.have.status(401); });",
+                  "if (pm.response.code === 401) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cedula\": \"{{qa_mass_cedula}}\",\n  \"nombres\": \"Postman\",\n  \"apellidos\": \"MassTest\",\n  \"fechaNacimiento\": \"1990-01-01\",\n  \"email\": \"postman-mass-{{qa_mass_suffix}}@example.com\",\n  \"telefono\": \"{{qa_mass_phone}}\",\n  \"password\": \"Clave_Segura_2026!\",\n  \"confirmPassword\": \"Clave_Segura_2026!\",\n  \"roles\": [\n    \"ADMIN\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/users/register",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Usuarios - verificar que el registro rechazado no creó usuario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"El usuario con rol inyectado no existe\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/users/cedula/{{qa_mass_cedula}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         },
         {
           "name": "Roles - listar",
@@ -352,36 +471,14 @@
           ]
         },
         {
-          "name": "Productos - lectura sin token devuelve 401",
-          "request": {
-            "auth": {
-              "type": "noauth"
-            },
-            "method": "GET",
-            "header": [],
-            "url": "{{base_url}}/api/v1/products/"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('El catálogo rechaza solicitudes sin token', function () { pm.response.to.have.status(401); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Productos - crear producto de prueba",
+          "name": "Productos - ADMIN no puede registrar productos",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.environment.set('run_id', String(Date.now()));"
+                  "pm.environment.set('admin_denied_product_sku', 'ADMIN-DENIED-' + String(Date.now()));"
                 ]
               }
             },
@@ -390,10 +487,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Producto creado', function () { pm.response.to.have.status(201); });",
-                  "const product = pm.response.json();",
-                  "pm.test('La respuesta contiene UUID de producto', function () { pm.expect(product.id).to.be.a('string').and.not.empty; });",
-                  "pm.environment.set('product_id', product.id);"
+                  "pm.test('ADMIN no puede crear productos', function () { pm.response.to.have.status(403); });"
                 ]
               }
             }
@@ -408,329 +502,26 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"sku\": \"QA-{{run_id}}\",\n  \"nombre\": \"Producto Postman de prueba\",\n  \"descripcion\": \"Registro de prueba automatizada\",\n  \"marca\": \"SecureShop QA\",\n  \"precio_venta\": 19.90,\n  \"stock\": 50,\n  \"stock_minimo\": 2,\n  \"estado\": true\n}",
+              "raw": "{\n  \"sku\": \"{{admin_denied_product_sku}}\",\n  \"nombre\": \"Producto no autorizado para ADMIN\",\n  \"descripcion\": \"Debe rechazarse por RBAC\",\n  \"marca\": \"SecureShop QA\",\n  \"precio_venta\": 19.9,\n  \"stock\": 5,\n  \"stock_minimo\": 1,\n  \"estado\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "url": "{{base_url}}/api/v1/products/"
-          }
-        },
-        {
-          "name": "Categorías - crear categoría de prueba",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Categoría creada', function () { pm.response.to.have.status(201); });",
-                  "const category = pm.response.json();",
-                  "pm.test('La respuesta contiene UUID de categoría', function () { pm.expect(category.id).to.be.a('string').and.not.empty; });",
-                  "pm.environment.set('category_id', category.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"codigo\": \"QA-{{run_id}}\",\n  \"nombre\": \"Categoría Postman de prueba\",\n  \"descripcion\": \"Registro de prueba automatizada\",\n  \"estado\": true\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/api/v1/categories/"
-          }
-        },
-        {
-          "name": "Productos - asignar categoría",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Relación producto-categoría creada', function () { pm.response.to.have.status(201); });",
-                  "const relation = pm.response.json();",
-                  "pm.environment.set('product_category_id', relation.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"estado\": true\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/api/v1/product-categories/"
-          }
-        },
-        {
-          "name": "Productos - consultar producto creado",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base_url}}/api/v1/products/{{product_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('El producto creado se puede consultar', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Productos - consultar categoría del producto",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base_url}}/api/v1/product-categories/by-product/{{product_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('La relación del catálogo se puede consultar', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        }
-      ],
-      "auth": {
-        "type": "bearer",
-        "bearer": [
-          {
-            "key": "token",
-            "value": "{{admin_token}}",
-            "type": "string"
-          }
-        ]
-      }
-    },
-    {
-      "name": "3. CLIENTE - crear orden",
-      "item": [
-        {
-          "name": "Login CLIENTE",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"identifier\": \"{{customer_identifier}}\",\n  \"password\": \"{{seed_password}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/api/v1/auth/login",
+            "url": "{{base_url}}/api/v1/products/",
             "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Login CLIENTE responde 200', function () { pm.response.to.have.status(200); });",
-                  "const login = pm.response.json();",
-                  "function saveCustomerSession(session) {",
-                  "  pm.test('Login CLIENTE entrega una sesión', function () { pm.expect(session.accessToken, JSON.stringify(session)).to.be.a('string').and.not.empty; });",
-                  "  if (!session.accessToken) return;",
-                  "  pm.environment.set('access_token', session.accessToken);",
-                  "  pm.environment.set('customer_token', session.accessToken);",
-                  "  if (session.user && session.user.id) pm.environment.set('customer_user_id', session.user.id);",
-                  "  pm.test('La cuenta tiene rol CLIENTE', function () { pm.expect(session.user.roles).to.include('CLIENTE'); });",
-                  "}",
-                  "pm.environment.unset('totp_challenge_id');",
-                  "pm.environment.unset('access_token');",
-                  "pm.environment.unset('customer_token');",
-                  "const expectedMfa = pm.environment.get('mfa_method') || 'totp';",
-                  "if (login.requiresPasswordChange) {",
-                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
-                  "} else if (expectedMfa === 'totp') {",
-                  "  const hasTotpChallenge = login.requiresTotpEnrollment || login.requiresTotp;",
-                  "  pm.test('Login CLIENTE exige TOTP antes de entregar sesión', function () { pm.expect(hasTotpChallenge, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
-                  "  if (hasTotpChallenge) {",
-                  "    pm.environment.set('totp_challenge_id', login.challengeId);",
-                  "    pm.environment.set('mfa_login_role', 'customer');",
-                  "    console.warn('Postman Runner detenido por MFA. Ingresa mfa_code, verifica el TOTP y vuelve a ejecutar la colección para continuar.');",
-                  "    pm.execution.setNextRequest(null);",
-                  "    pm.test('Login CLIENTE solicita TOTP sin entregar sesión', function () { pm.expect(login.challengeId).to.be.a('string'); });",
-                  "    if (login.requiresTotpEnrollment) {",
-                  "      pm.test('Respuesta de enrolamiento incluye QR y secreto', function () { pm.expect(login.qrCode).to.match(/^data:image\\/png;base64,/); pm.expect(login.secret).to.be.a('string'); });",
-                  "      pm.visualizer.set('<h3>Escanea este QR con tu autenticador</h3><img src=\"{{qrCode}}\" width=\"280\"><p>Secreto manual: <code>{{secret}}</code></p>', { qrCode: login.qrCode, secret: login.secret });",
-                  "    } else {",
-                  "      pm.visualizer.set('<h3>TOTP requerido para CLIENTE</h3><p>Copia el código vigente de seis dígitos en <code>mfa_code</code> y envía Auth - verificar TOTP CLIENTE.</p>');",
-                  "    }",
-                  "  }",
-                  "} else if (expectedMfa === 'email') {",
-                  "  pm.test('Login CLIENTE exige MFA por email antes de entregar sesión', function () { pm.expect(login.requiresEmailCode, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
-                  "  if (login.requiresEmailCode) {",
-                  "  const code = pm.environment.get('mfa_code');",
-                  "  pm.test('MFA por email requiere mfa_code en el environment', function () { pm.expect(code, 'Copia el código recibido por email en mfa_code').to.be.a('string').and.not.empty; });",
-                  "  if (code) pm.sendRequest({ url: pm.environment.get('base_url') + '/api/v1/auth/email-code/verify', method: 'POST', header: { 'Content-Type': 'application/json' }, body: { mode: 'raw', raw: JSON.stringify({ challengeId: login.challengeId, code: code }) } }, function (error, response) {",
-                  "    pm.test('Verificación MFA CLIENTE responde 200', function () { pm.expect(error, String(error)).to.equal(null); pm.expect(response.code).to.equal(200); });",
-                  "    if (!error && response.code === 200) saveCustomerSession(response.json());",
-                  "  });",
-                  "  }",
-                  "} else {",
-                  "  pm.test('mfa_method debe ser totp o email', function () { pm.expect.fail('Configura mfa_method como totp o email.'); });",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Auth - verificar TOTP CLIENTE",
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (!pm.environment.get('totp_challenge_id') || !pm.environment.get('mfa_code')) {",
-                  "  console.warn('Verificación TOTP omitida: ejecuta el login y copia el código vigente en mfa_code.');",
-                  "  pm.execution.skipRequest();",
-                  "}"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Verificación TOTP CLIENTE responde 200', function () { pm.response.to.have.status(200); });",
-                  "const session = pm.response.json();",
-                  "if (session.accessToken) {",
-                  "  pm.environment.set('access_token', session.accessToken);",
-                  "  pm.environment.set('customer_token', session.accessToken);",
-                  "  if (session.user && session.user.id) pm.environment.set('customer_user_id', session.user.id);",
-                  "  pm.test('La sesión verificada tiene rol CLIENTE', function () { pm.expect(session.user.roles).to.include('CLIENTE'); });",
-                  "  pm.environment.unset('totp_challenge_id');",
-                  "  pm.environment.unset('mfa_code');",
-                  "}"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"challengeId\": \"{{totp_challenge_id}}\",\n  \"code\": \"{{mfa_code}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
                 }
-              }
-            },
-            "url": "{{base_url}}/api/v1/auth/totp/verify",
-            "auth": {
-              "type": "noauth"
+              ]
             }
           }
         },
-        {
-          "name": "Órdenes - crear orden con el producto generado",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"observations\": \"Orden creada por la colección automatizada de Postman\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/api/v1/orders"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('CLIENTE crea una orden', function () { pm.response.to.have.status(201); });",
-                  "const order = pm.response.json();",
-                  "pm.test('La respuesta contiene id y versión', function () { pm.expect(order.id).to.be.a('string').and.not.empty; pm.expect(order.version).to.be.a('number'); });",
-                  "pm.environment.set('order_id', order.id);",
-                  "pm.environment.set('order_version', String(order.version));"
-                ]
-              }
-            }
-          ]
-        }
-      ],
-      "auth": {
-        "type": "bearer",
-        "bearer": [
-          {
-            "key": "token",
-            "value": "{{customer_token}}",
-            "type": "string"
-          }
-        ]
-      }
-    },
-    {
-      "name": "4. OPERADOR - confirmar orden",
-      "item": [
         {
           "name": "Login OPERADOR",
           "request": {
@@ -869,6 +660,1271 @@
           }
         },
         {
+          "name": "Productos - lectura sin token devuelve 401",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/products/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('El catálogo rechaza solicitudes sin token', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Productos - crear producto de prueba",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('run_id', String(Date.now()));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Producto creado', function () { pm.response.to.have.status(201); });",
+                  "const product = pm.response.json();",
+                  "pm.test('La respuesta contiene UUID de producto', function () { pm.expect(product.id).to.be.a('string').and.not.empty; });",
+                  "pm.environment.set('product_id', product.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"QA-{{run_id}}\",\n  \"nombre\": \"Producto Postman de prueba\",\n  \"descripcion\": \"Registro de prueba automatizada\",\n  \"marca\": \"SecureShop QA\",\n  \"precio_venta\": 19.90,\n  \"stock\": 50,\n  \"stock_minimo\": 2,\n  \"estado\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/products/",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Productos - listar catálogo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/products/?page=1&limit=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OPERADOR puede listar productos', function () { pm.response.to.have.status(200); });",
+                  "const products = pm.response.json();",
+                  "pm.test('El catálogo incluye el producto creado y omite el alta rechazada de ADMIN', function () { pm.expect(products.map((product) => product.id)).to.include(pm.environment.get('product_id')); pm.expect(products.some((product) => product.sku === pm.environment.get('admin_denied_product_sku'))).to.equal(false); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Categorías - crear categoría de prueba",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Categoría creada', function () { pm.response.to.have.status(201); });",
+                  "const category = pm.response.json();",
+                  "pm.test('La respuesta contiene UUID de categoría', function () { pm.expect(category.id).to.be.a('string').and.not.empty; });",
+                  "pm.environment.set('category_id', category.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"QA-{{run_id}}\",\n  \"nombre\": \"Categoría Postman de prueba\",\n  \"descripcion\": \"Registro de prueba automatizada\",\n  \"estado\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/categories/",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Productos - asignar categoría",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Relación producto-categoría creada', function () { pm.response.to.have.status(201); });",
+                  "const relation = pm.response.json();",
+                  "pm.environment.set('product_category_id', relation.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"estado\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/product-categories/",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Productos - consultar producto creado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/products/{{product_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('El producto creado se puede consultar', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Productos - actualizar producto como OPERADOR",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stock\": 40\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/products/{{product_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OPERADOR puede actualizar productos', function () { pm.response.to.have.status(200); });",
+                  "const updatedProduct = pm.response.json();",
+                  "pm.test('La actualización devuelve el stock nuevo', function () { pm.expect(updatedProduct.stock).to.equal(40); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Productos - consultar categoría del producto",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/product-categories/by-product/{{product_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('La relación del catálogo se puede consultar', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Órdenes - conteo previo a rechazos ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.environment.set(\"orders_before_admin_rejections\", String(page.totalElements));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - creación sin token devuelve 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Órdenes rechaza creación sin autenticación\", function () { pm.response.to.have.status(401); });",
+                  "if (pm.response.code === 401) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }",
+                  "pm.test('El rechazo incluye X-Request-Id de correlación', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Caso de prueba Postman para validar autorización e integridad\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras rechazo sin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.test(\"El rechazo sin token no persiste una orden\", function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get(\"orders_before_admin_rejections\"))); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - ADMIN no puede crear orden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"ADMIN no puede crear órdenes\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Caso de prueba Postman para validar autorización e integridad\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras rechazo ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.test(\"El rechazo de ADMIN no persiste una orden\", function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get(\"orders_before_admin_rejections\"))); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{admin_token}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "3. CLIENTE - crear orden",
+      "item": [
+        {
+          "name": "Login CLIENTE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{customer_identifier}}\",\n  \"password\": \"{{seed_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login CLIENTE responde 200', function () { pm.response.to.have.status(200); });",
+                  "const login = pm.response.json();",
+                  "function saveCustomerSession(session) {",
+                  "  pm.test('Login CLIENTE entrega una sesión', function () { pm.expect(session.accessToken, JSON.stringify(session)).to.be.a('string').and.not.empty; });",
+                  "  if (!session.accessToken) return;",
+                  "  pm.environment.set('access_token', session.accessToken);",
+                  "  pm.environment.set('customer_token', session.accessToken);",
+                  "  if (session.user && session.user.id) pm.environment.set('customer_user_id', session.user.id);",
+                  "  pm.test('La cuenta tiene rol CLIENTE', function () { pm.expect(session.user.roles).to.include('CLIENTE'); });",
+                  "}",
+                  "pm.environment.unset('totp_challenge_id');",
+                  "pm.environment.unset('access_token');",
+                  "pm.environment.unset('customer_token');",
+                  "const expectedMfa = pm.environment.get('mfa_method') || 'totp';",
+                  "if (login.requiresPasswordChange) {",
+                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
+                  "} else if (expectedMfa === 'totp') {",
+                  "  const hasTotpChallenge = login.requiresTotpEnrollment || login.requiresTotp;",
+                  "  pm.test('Login CLIENTE exige TOTP antes de entregar sesión', function () { pm.expect(hasTotpChallenge, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
+                  "  if (hasTotpChallenge) {",
+                  "    pm.environment.set('totp_challenge_id', login.challengeId);",
+                  "    pm.environment.set('mfa_login_role', 'customer');",
+                  "    console.warn('Postman Runner detenido por MFA. Ingresa mfa_code, verifica el TOTP y vuelve a ejecutar la colección para continuar.');",
+                  "    pm.execution.setNextRequest(null);",
+                  "    pm.test('Login CLIENTE solicita TOTP sin entregar sesión', function () { pm.expect(login.challengeId).to.be.a('string'); });",
+                  "    if (login.requiresTotpEnrollment) {",
+                  "      pm.test('Respuesta de enrolamiento incluye QR y secreto', function () { pm.expect(login.qrCode).to.match(/^data:image\\/png;base64,/); pm.expect(login.secret).to.be.a('string'); });",
+                  "      pm.visualizer.set('<h3>Escanea este QR con tu autenticador</h3><img src=\"{{qrCode}}\" width=\"280\"><p>Secreto manual: <code>{{secret}}</code></p>', { qrCode: login.qrCode, secret: login.secret });",
+                  "    } else {",
+                  "      pm.visualizer.set('<h3>TOTP requerido para CLIENTE</h3><p>Copia el código vigente de seis dígitos en <code>mfa_code</code> y envía Auth - verificar TOTP CLIENTE.</p>');",
+                  "    }",
+                  "  }",
+                  "} else if (expectedMfa === 'email') {",
+                  "  pm.test('Login CLIENTE exige MFA por email antes de entregar sesión', function () { pm.expect(login.requiresEmailCode, JSON.stringify(login)).to.equal(true); pm.expect(login.accessToken).to.be.undefined; });",
+                  "  if (login.requiresEmailCode) {",
+                  "  const code = pm.environment.get('mfa_code');",
+                  "  pm.test('MFA por email requiere mfa_code en el environment', function () { pm.expect(code, 'Copia el código recibido por email en mfa_code').to.be.a('string').and.not.empty; });",
+                  "  if (code) pm.sendRequest({ url: pm.environment.get('base_url') + '/api/v1/auth/email-code/verify', method: 'POST', header: { 'Content-Type': 'application/json' }, body: { mode: 'raw', raw: JSON.stringify({ challengeId: login.challengeId, code: code }) } }, function (error, response) {",
+                  "    pm.test('Verificación MFA CLIENTE responde 200', function () { pm.expect(error, String(error)).to.equal(null); pm.expect(response.code).to.equal(200); });",
+                  "    if (!error && response.code === 200) saveCustomerSession(response.json());",
+                  "  });",
+                  "  }",
+                  "} else {",
+                  "  pm.test('mfa_method debe ser totp o email', function () { pm.expect.fail('Configura mfa_method como totp o email.'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usuarios - CLIENTE no puede registrar usuarios",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/users",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Solo ADMIN puede registrar usuarios', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usuarios - CLIENTE no puede listar usuarios",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"CLIENTE no puede consultar el directorio de usuarios\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/users?page=1&limit=5",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - sort por campo interno es rechazado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"El API rechaza ordenar por un campo interno\", function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 400) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=5&sort=deletedAt",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Auth - verificar TOTP CLIENTE",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('totp_challenge_id') || !pm.environment.get('mfa_code')) {",
+                  "  console.warn('Verificación TOTP omitida: ejecuta el login y copia el código vigente en mfa_code.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Verificación TOTP CLIENTE responde 200', function () { pm.response.to.have.status(200); });",
+                  "const session = pm.response.json();",
+                  "if (session.accessToken) {",
+                  "  pm.environment.set('access_token', session.accessToken);",
+                  "  pm.environment.set('customer_token', session.accessToken);",
+                  "  if (session.user && session.user.id) pm.environment.set('customer_user_id', session.user.id);",
+                  "  pm.test('La sesión verificada tiene rol CLIENTE', function () { pm.expect(session.user.roles).to.include('CLIENTE'); });",
+                  "  pm.environment.unset('totp_challenge_id');",
+                  "  pm.environment.unset('mfa_code');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeId\": \"{{totp_challenge_id}}\",\n  \"code\": \"{{mfa_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/totp/verify",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Órdenes - conteo previo a payload inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.environment.set(\"client_orders_before_invalid\", String(page.totalElements));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - rechazar cantidad cero",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Órdenes rechaza cantidad cero\", function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 400) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Caso de prueba Postman para validar autorización e integridad\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 0\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras payload inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.test(\"El rechazo de cantidad cero no persiste una orden\", function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get(\"client_orders_before_invalid\"))); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - referencia de producto inexistente es rechazada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Órdenes rechaza productos inexistentes\", function () { pm.response.to.have.status(422); });",
+                  "if (pm.response.code === 422) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Prueba de referencia inexistente\",\n  \"items\": [\n    {\n      \"productId\": \"00000000-0000-4000-8000-000000000001\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras referencia inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La referencia inexistente no persiste una orden', function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get('client_orders_before_invalid'))); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - crear orden con el producto generado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{run_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Orden creada por la colección automatizada de Postman\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1,\n      \"unitPrice\": 0\n    }\n  ],\n  \"userId\": \"00000000-0000-4000-8000-000000000001\",\n  \"total\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CLIENTE crea una orden', function () { pm.response.to.have.status(201); });",
+                  "const order = pm.response.json();",
+                  "pm.test('La respuesta contiene id y versión', function () { pm.expect(order.id).to.be.a('string').and.not.empty; pm.expect(order.version).to.be.a('number'); });",
+                  "pm.environment.set('order_id', order.id);",
+                  "pm.environment.set('order_version', String(order.version));",
+                  "pm.environment.set('order_initial_version', String(order.version));",
+                  "pm.test('Orden conserva identidad, estado y precio del catálogo', function () { pm.expect(order.userId).to.equal(pm.environment.get('customer_user_id')); pm.expect(order.status).to.equal('PENDING'); pm.expect(Number(order.total)).to.equal(19.9); pm.expect(order.items[0].productId).to.equal(pm.environment.get('product_id')); pm.expect(Number(order.items[0].unitPrice)).to.equal(19.9); pm.expect(Number(order.items[0].subtotal)).to.equal(19.9); });",
+                  "pm.test('La orden responde con el mismo X-Request-Id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.equal(pm.environment.get('run_id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Órdenes - CLIENTE no puede cambiar estado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"CLIENTE no puede cambiar el estado\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}/status",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CONFIRMED\",\n  \"version\": {{order_version}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras rechazo de CLIENTE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de la orden responde 200', function () { pm.response.to.have.status(200); });",
+                  "const order = pm.response.json();",
+                  "pm.test('El rechazo conserva estado y versión', function () { pm.expect(order.status).to.equal('PENDING'); pm.expect(String(order.version)).to.equal(pm.environment.get('order_initial_version')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{customer_token}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "4. OPERADOR - confirmar orden",
+      "item": [
+        {
+          "name": "Usuarios - OPERADOR no puede listar usuarios",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"OPERADOR no puede consultar el directorio de usuarios\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/users?page=1&limit=5",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - conteo previo a rechazo OPERADOR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.environment.set(\"orders_before_operator_rejection\", String(page.totalElements));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - OPERADOR no puede crear orden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"OPERADOR no puede crear órdenes\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Caso de prueba Postman para validar autorización e integridad\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras rechazo OPERADOR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.test(\"El rechazo de OPERADOR no persiste una orden\", function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get(\"orders_before_operator_rejection\"))); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - OPERADOR rechaza transición inválida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"PENDING no puede saltar directamente a COMPLETED\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}/status",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\",\n  \"version\": {{order_version}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras transición inválida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de la orden responde 200', function () { pm.response.to.have.status(200); });",
+                  "const order = pm.response.json();",
+                  "pm.test('La transición inválida no modifica la orden', function () { pm.expect(order.status).to.equal('PENDING'); pm.expect(String(order.version)).to.equal(pm.environment.get('order_initial_version')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Órdenes - confirmar como OPERADOR",
           "request": {
             "method": "PATCH",
@@ -903,6 +1959,81 @@
               }
             }
           ]
+        },
+        {
+          "name": "Órdenes - OPERADOR rechaza versión obsoleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"La versión obsoleta se rechaza\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}/status",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CONFIRMED\",\n  \"version\": {{order_initial_version}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras versión obsoleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de la orden responde 200', function () { pm.response.to.have.status(200); });",
+                  "const order = pm.response.json();",
+                  "pm.test('La versión obsoleta no revierte la orden', function () { pm.expect(order.status).to.equal('CONFIRMED'); pm.expect(String(order.version)).to.equal(pm.environment.get('order_version')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         },
         {
           "name": "Órdenes - consultar la orden",

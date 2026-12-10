@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common';
 
 import { Throttle } from '@nestjs/throttler';
-import { Public } from '../auth/decorators/public/public.decorator.js';
 import { RegisterUserDto } from './dto/register-user.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -41,8 +40,8 @@ export class UsersController {
    * CWE-204: siempre 202 con el mismo mensaje,
    * exista o no la cuenta.
    */
-  @Public()
   @Post('register')
+  @Roles('ADMIN')
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   register(@Body() dto: RegisterUserDto) {

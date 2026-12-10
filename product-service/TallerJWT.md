@@ -2,22 +2,22 @@
 
 # 1. Política de autorización
 
-Para esta primera versión se propone la siguiente política:
+La política aplicada en el repositorio es:
 
 | Recurso | Operación | ADMIN | OPERADOR | CLIENTE |
 |---|---|---|---|---|
 | Products | Listar/consultar | ✅ | ✅ | ✅ |
-| Products | Crear | ✅ | ✅ | ❌ |
-| Products | Actualizar | ✅ | ✅ | ❌ |
-| Products | Eliminar | ✅ | ❌ | ❌ |
+| Products | Crear | ❌ | ✅ | ❌ |
+| Products | Actualizar | ❌ | ✅ | ❌ |
+| Products | Eliminar | ❌ | ✅ | ❌ |
 | Categories | Listar/consultar | ✅ | ✅ | ✅ |
-| Categories | Crear | ✅ | ❌ | ❌ |
-| Categories | Actualizar | ✅ | ❌ | ❌ |
-| Categories | Eliminar | ✅ | ❌ | ❌ |
+| Categories | Crear | ❌ | ✅ | ❌ |
+| Categories | Actualizar | ❌ | ✅ | ❌ |
+| Categories | Eliminar | ❌ | ✅ | ❌ |
 | Product Categories | Consultar | ✅ | ✅ | ✅ |
-| Product Categories | Asignar | ✅ | ✅ | ❌ |
-| Product Categories | Actualizar | ✅ | ✅ | ❌ |
-| Product Categories | Eliminar | ✅ | ✅ | ❌ |
+| Product Categories | Asignar | ❌ | ✅ | ❌ |
+| Product Categories | Actualizar | ❌ | ✅ | ❌ |
+| Product Categories | Eliminar | ❌ | ✅ | ❌ |
 
 Estos nombres son políticas del endpoint. Los roles reales del usuario continúan saliendo de:
 
@@ -51,7 +51,7 @@ Por ejemplo, después de iniciar sesión como:
 ```json
 {
   "identifier": "vrios",
-  "password": "ClaveSegura2026!"
+  "password": "<valor local de SEED_USERS_PASSWORD>"
 }
 ```
 
@@ -306,27 +306,26 @@ READ_ROLES = (
 
 # Gestión de productos
 PRODUCT_WRITE_ROLES = (
-    ROLE_ADMIN,
+    ROLE_OPERATOR,
+)
+
+# Gestión de categorías
+CATEGORY_WRITE_ROLES = (
     ROLE_OPERATOR,
 )
 
 # Gestión de relaciones producto-categoría
 PRODUCT_CATEGORY_WRITE_ROLES = (
-    ROLE_ADMIN,
     ROLE_OPERATOR,
 )
 
-# Operaciones administrativas
-ADMIN_ONLY = (
-    ROLE_ADMIN,
-)
 ```
 
 Esto no sustituye la tabla `roles`. Solamente expresa cosas como:
 
 ```text
 Para crear productos acepto:
-ADMIN OR OPERADOR
+OPERADOR
 ```
 
 Después se verificará si el usuario posee realmente esos roles consultando User Service.
@@ -480,7 +479,6 @@ from app.security.dependencies import (
     require_roles,
 )
 from app.security.roles import (
-    ADMIN_ONLY,
     PRODUCT_WRITE_ROLES,
     READ_ROLES,
 )
@@ -530,9 +528,9 @@ La política será:
 
 ```text
 GET       → ADMIN / OPERADOR / CLIENTE
-POST      → ADMIN
-PATCH     → ADMIN
-DELETE    → ADMIN
+POST      → OPERADOR
+PATCH     → OPERADOR
+DELETE    → OPERADOR
 ```
 
 En `app/api/v1/endpoints/categories.py` se debe agregar:
@@ -545,7 +543,7 @@ from app.security.dependencies import (
     require_roles,
 )
 from app.security.roles import (
-    ADMIN_ONLY,
+    CATEGORY_WRITE_ROLES,
     READ_ROLES,
 )
 ```
@@ -564,7 +562,7 @@ def create_category_endpoint(
     payload: CategoryCreate,
     _current_user: AuthenticatedUser = Depends(
         require_roles(
-            *ADMIN_ONLY
+            *CATEGORY_WRITE_ROLES
         )
     ),
     db: Session = Depends(
@@ -658,7 +656,7 @@ def update_category_endpoint(
     payload: CategoryUpdate,
     _current_user: AuthenticatedUser = Depends(
         require_roles(
-            *ADMIN_ONLY
+            *CATEGORY_WRITE_ROLES
         )
     ),
     db: Session = Depends(
@@ -676,7 +674,7 @@ def delete_category_endpoint(
     category_id: UUID,
     _current_user: AuthenticatedUser = Depends(
         require_roles(
-            *ADMIN_ONLY
+            *CATEGORY_WRITE_ROLES
         )
     ),
     db: Session = Depends(
@@ -694,9 +692,9 @@ Política:
 
 ```text
 GET       ADMIN / OPERADOR / CLIENTE
-POST      ADMIN / OPERADOR
-PATCH     ADMIN / OPERADOR
-DELETE    ADMIN / OPERADOR
+POST      OPERADOR
+PATCH     OPERADOR
+DELETE    OPERADOR
 ```
 
 En `app/api/v1/endpoints/product_categories.py` se debe agregar:
@@ -939,7 +937,7 @@ Resultado:
 200 OK
 ```
 
-Crear:
+Intentar crear:
 
 ```http
 POST http://localhost:8000/api/v1/products/
@@ -961,7 +959,9 @@ Content-Type: application/json
 Resultado:
 
 ```text
-201 Created
+403 Forbidden
+
+ADMIN puede consultar el catálogo, pero no registrar, actualizar o eliminar productos.
 ```
 
 # 17. Probar con OPERADOR
@@ -971,7 +971,7 @@ Login:
 ```json
 {
   "identifier": "mcardenas",
-  "password": "ClaveSegura2026!"
+  "password": "<valor local de SEED_USERS_PASSWORD>"
 }
 ```
 
@@ -1009,27 +1009,7 @@ Resultado:
 201 Created
 ```
 
-Pero:
-
-```http
-DELETE /api/v1/products/{id}
-```
-
-Resultado:
-
-```text
-403 Forbidden
-```
-
-porque se definió:
-
-```python
-ADMIN_ONLY = (
-    "ADMIN",
-)
-```
-
-para eliminar.
+Actualizar o eliminar productos también está permitido para OPERADOR. ADMIN recibe `403` en estas operaciones.
 
 # 18. Probar con CLIENTE
 
@@ -1038,7 +1018,7 @@ Login:
 ```json
 {
   "identifier": "dparedes",
-  "password": "ClaveSegura2026!"
+  "password": "<valor local de SEED_USERS_PASSWORD>"
 }
 ```
 
@@ -1081,7 +1061,7 @@ Porque Product Service recibe:
 y el endpoint requiere:
 
 ```text
-ADMIN OR OPERADOR
+OPERADOR
 ```
 
 # 19. Qué sucede sin JWT

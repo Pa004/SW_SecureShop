@@ -1,0 +1,19 @@
+== Pruebas de Users ==
+Test Files  4 passed (4)
+Tests  30 passed (30)
+Duration  801ms (transform 155ms, setup 0ms, import 1.19s, tests 199ms, environment 0ms)
+== Pruebas de Orders ==
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.467 s -- in ec.edu.espe.order.OrderApplicationTests
+[INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.074 s -- in ec.edu.espe.order.OrderSecurityTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.239 s -- in ec.edu.espe.order.sync.ReferenceSyncJobTests
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+== Configuración Compose ==
+PASS: docker compose config --quiet
+== Colecciones Postman ==
+PASS: SecureShop - TOTP con checkpoint (44 requests).
+PASS: SecureShop - Sin MFA (solo desarrollo local) (41 requests).
+== Restricción y rollback en MySQL ==
+PASS: MySQL rechazó quantity=0 mediante ck_items_quantity (ERROR 3819).
+PASS: la transacción revirtió la orden temporal (ROLLBACK_ORDER_COUNT=0).
+RESULTADO: todas las verificaciones finalizaron correctamente.

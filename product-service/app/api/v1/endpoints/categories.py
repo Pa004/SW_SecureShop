@@ -40,7 +40,6 @@ from app.security.dependencies import (
 )
 
 from app.security.roles import (
-    ADMIN_ONLY,
     CATEGORY_WRITE_ROLES,
     READ_ROLES,
 )
@@ -61,7 +60,7 @@ router = APIRouter(
 # Crear una nueva categoría.
 #
 # Seguridad:
-# SOLO ADMIN
+# SOLO OPERADOR
 # ============================================================
 
 
@@ -70,7 +69,7 @@ router = APIRouter(
     response_model=CategoryRead,
     status_code=status.HTTP_201_CREATED,
     summary="Crear categoría",
-    description=("Crea una nueva categoría. " "Requiere rol ADMIN."),
+    description=("Crea una nueva categoría. " "Requiere rol OPERADOR."),
 )
 def create_category_endpoint(
     payload: CategoryCreate,
@@ -195,7 +194,7 @@ def get_category_endpoint(
 # Actualizar parcialmente una categoría.
 #
 # Seguridad:
-# SOLO ADMIN
+# SOLO OPERADOR
 # ============================================================
 
 
@@ -204,12 +203,12 @@ def get_category_endpoint(
     response_model=CategoryRead,
     status_code=status.HTTP_200_OK,
     summary="Actualizar categoría",
-    description=("Actualiza parcialmente " "una categoría. " "Requiere rol ADMIN."),
+    description=("Actualiza parcialmente " "una categoría. " "Requiere rol OPERADOR."),
 )
 def update_category_endpoint(
     category_id: UUID,
     payload: CategoryUpdate,
-    current_user: AuthenticatedUser = Depends(require_roles(*ADMIN_ONLY)),
+    current_user: AuthenticatedUser = Depends(require_roles(*CATEGORY_WRITE_ROLES)),
     db: Session = Depends(get_db),
 ):
 
@@ -268,7 +267,7 @@ def update_category_endpoint(
 # Eliminación lógica de una categoría.
 #
 # Seguridad:
-# SOLO ADMIN
+# SOLO OPERADOR
 # ============================================================
 
 
@@ -278,12 +277,12 @@ def update_category_endpoint(
     status_code=status.HTTP_200_OK,
     summary="Eliminar categoría",
     description=(
-        "Realiza la eliminación lógica " "de una categoría. " "Requiere rol ADMIN."
+        "Realiza la eliminación lógica " "de una categoría. " "Requiere rol OPERADOR."
     ),
 )
 def delete_category_endpoint(
     category_id: UUID,
-    current_user: AuthenticatedUser = Depends(require_roles(*ADMIN_ONLY)),
+    current_user: AuthenticatedUser = Depends(require_roles(*CATEGORY_WRITE_ROLES)),
     db: Session = Depends(get_db),
 ):
 

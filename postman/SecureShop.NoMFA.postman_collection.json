@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "58c1037b-b17a-4515-a391-82990dcbe18b",
     "name": "SecureShop - Sin MFA (solo desarrollo local)",
-    "description": "Flujo local end-to-end sin segundo factor. Requiere configurar el backend con MFA_METHOD=none y NODE_ENV=development; producción y NODE_ENV=test rechazan ese modo. No uses esta colección con datos o cuentas reales.",
+    "description": "Flujo local end-to-end sin segundo factor. El Docker Compose local usa MFA_METHOD=none por defecto y NODE_ENV=development; producción y NODE_ENV=test rechazan ese modo. No uses esta colección con datos o cuentas reales.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -79,7 +79,7 @@
       ]
     },
     {
-      "name": "2. ADMIN - consultas y catálogo",
+      "name": "2. ADMIN y OPERADOR - usuarios y catálogo",
       "item": [
         {
           "name": "Login ADMIN",
@@ -168,7 +168,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Perfil ADMIN disponible', function () { pm.response.to.have.status(200); });"
+                  "pm.test('Perfil ADMIN disponible', function () { pm.response.to.have.status(200); });",
+                  "const safeResponseProfile = JSON.stringify(pm.response.json());",
+                  "pm.test(\"La respuesta no divulga contraseñas ni secretos MFA\", function () { pm.expect(safeResponseProfile).not.to.match(/\"(?:password|passwordHash|totpSecretEncrypted|refreshToken)\"\\s*:/i); });"
                 ]
               }
             }
@@ -187,11 +189,128 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('ADMIN puede listar usuarios', function () { pm.response.to.have.status(200); });"
+                  "pm.test('ADMIN puede listar usuarios', function () { pm.response.to.have.status(200); });",
+                  "const safeResponseList = JSON.stringify(pm.response.json());",
+                  "pm.test(\"La respuesta no divulga contraseñas ni secretos MFA\", function () { pm.expect(safeResponseList).not.to.match(/\"(?:password|passwordHash|totpSecretEncrypted|refreshToken)\"\\s*:/i); });"
                 ]
               }
             }
           ]
+        },
+        {
+          "name": "Usuarios - POST users sin token responde 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/users",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('POST /users requiere autenticación ADMIN', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usuarios - registro requiere ADMIN",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = String(Date.now()).slice(-8);",
+                  "pm.environment.set('qa_mass_suffix', suffix);",
+                  "pm.environment.set('qa_mass_cedula', '17' + suffix);",
+                  "pm.environment.set('qa_mass_phone', '09' + suffix);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registro de usuario sin ADMIN responde 401', function () { pm.response.to.have.status(401); });",
+                  "if (pm.response.code === 401) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cedula\": \"{{qa_mass_cedula}}\",\n  \"nombres\": \"Postman\",\n  \"apellidos\": \"MassTest\",\n  \"fechaNacimiento\": \"1990-01-01\",\n  \"email\": \"postman-mass-{{qa_mass_suffix}}@example.com\",\n  \"telefono\": \"{{qa_mass_phone}}\",\n  \"password\": \"Clave_Segura_2026!\",\n  \"confirmPassword\": \"Clave_Segura_2026!\",\n  \"roles\": [\n    \"ADMIN\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/users/register",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Usuarios - verificar que el registro rechazado no creó usuario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"El usuario con rol inyectado no existe\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/users/cedula/{{qa_mass_cedula}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         },
         {
           "name": "Roles - listar",
@@ -270,6 +389,113 @@
           ]
         },
         {
+          "name": "Productos - ADMIN no puede registrar productos",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('admin_denied_product_sku', 'ADMIN-DENIED-' + String(Date.now()));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ADMIN no puede crear productos', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"{{admin_denied_product_sku}}\",\n  \"nombre\": \"Producto no autorizado para ADMIN\",\n  \"descripcion\": \"Debe rechazarse por RBAC\",\n  \"marca\": \"SecureShop QA\",\n  \"precio_venta\": 19.9,\n  \"stock\": 5,\n  \"stock_minimo\": 1,\n  \"estado\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/products/",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Login OPERADOR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{operator_identifier}}\",\n  \"password\": \"{{seed_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login OPERADOR responde 200', function () { pm.response.to.have.status(200); });",
+                  "const login = pm.response.json();",
+                  "function saveOperatorSession(session) {",
+                  "  pm.test('Login OPERADOR entrega una sesión', function () { pm.expect(session.accessToken, JSON.stringify(session)).to.be.a('string').and.not.empty; });",
+                  "  if (!session.accessToken) return;",
+                  "  pm.environment.set('access_token', session.accessToken);",
+                  "  pm.environment.set('operator_token', session.accessToken);",
+                  "  if (session.user && session.user.id) pm.environment.set('operator_user_id', session.user.id);",
+                  "  pm.test('La cuenta tiene rol OPERADOR', function () { pm.expect(session.user.roles).to.include('OPERADOR'); });",
+                  "}",
+                  "pm.environment.unset('totp_challenge_id');",
+                  "pm.environment.unset('access_token');",
+                  "pm.environment.unset('operator_token');",
+                  "const expectedMfa = pm.environment.get('mfa_method') || 'none';",
+                  "if (login.requiresPasswordChange) {",
+                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
+                  "} else {",
+                  "  pm.test('Login OPERADOR entrega sesión sin desafío MFA en modo none', function () { pm.expect(expectedMfa).to.equal('none'); pm.expect(login.accessToken, JSON.stringify(login)).to.be.a('string').and.not.empty; pm.expect(Boolean(login.requiresTotpEnrollment || login.requiresTotp || login.requiresEmailCode)).to.equal(false); });",
+                  "  if (expectedMfa === 'none' && login.accessToken) saveOperatorSession(login);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Productos - lectura sin token devuelve 401",
           "request": {
             "auth": {
@@ -333,8 +559,49 @@
                 }
               }
             },
-            "url": "{{base_url}}/api/v1/products/"
+            "url": "{{base_url}}/api/v1/products/",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
+        },
+        {
+          "name": "Productos - listar catálogo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/products/?page=1&limit=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OPERADOR puede listar productos', function () { pm.response.to.have.status(200); });",
+                  "const products = pm.response.json();",
+                  "pm.test('El catálogo incluye el producto creado y omite el alta rechazada de ADMIN', function () { pm.expect(products.map((product) => product.id)).to.include(pm.environment.get('product_id')); pm.expect(products.some((product) => product.sku === pm.environment.get('admin_denied_product_sku'))).to.equal(false); });"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Categorías - crear categoría de prueba",
@@ -369,7 +636,17 @@
                 }
               }
             },
-            "url": "{{base_url}}/api/v1/categories/"
+            "url": "{{base_url}}/api/v1/categories/",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -404,7 +681,17 @@
                 }
               }
             },
-            "url": "{{base_url}}/api/v1/product-categories/"
+            "url": "{{base_url}}/api/v1/product-categories/",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -412,7 +699,17 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/v1/products/{{product_id}}"
+            "url": "{{base_url}}/api/v1/products/{{product_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
           },
           "event": [
             {
@@ -427,11 +724,66 @@
           ]
         },
         {
+          "name": "Productos - actualizar producto como OPERADOR",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stock\": 40\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/products/{{product_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OPERADOR puede actualizar productos', function () { pm.response.to.have.status(200); });",
+                  "const updatedProduct = pm.response.json();",
+                  "pm.test('La actualización devuelve el stock nuevo', function () { pm.expect(updatedProduct.stock).to.equal(40); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Productos - consultar categoría del producto",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/v1/product-categories/by-product/{{product_id}}"
+            "url": "{{base_url}}/api/v1/product-categories/by-product/{{product_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
           },
           "event": [
             {
@@ -444,6 +796,184 @@
               }
             }
           ]
+        },
+        {
+          "name": "Órdenes - conteo previo a rechazos ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.environment.set(\"orders_before_admin_rejections\", String(page.totalElements));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - creación sin token devuelve 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Órdenes rechaza creación sin autenticación\", function () { pm.response.to.have.status(401); });",
+                  "if (pm.response.code === 401) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }",
+                  "pm.test('El rechazo incluye X-Request-Id de correlación', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Caso de prueba Postman para validar autorización e integridad\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras rechazo sin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.test(\"El rechazo sin token no persiste una orden\", function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get(\"orders_before_admin_rejections\"))); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - ADMIN no puede crear orden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"ADMIN no puede crear órdenes\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Caso de prueba Postman para validar autorización e integridad\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras rechazo ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.test(\"El rechazo de ADMIN no persiste una orden\", function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get(\"orders_before_admin_rejections\"))); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         }
       ],
       "auth": {
@@ -516,7 +1046,7 @@
           ]
         },
         {
-          "name": "Órdenes - crear orden con el producto generado",
+          "name": "Usuarios - CLIENTE no puede registrar usuarios",
           "request": {
             "method": "POST",
             "header": [
@@ -527,7 +1057,297 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"observations\": \"Orden creada por la colección automatizada de Postman\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/users",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Solo ADMIN puede registrar usuarios', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usuarios - CLIENTE no puede listar usuarios",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"CLIENTE no puede consultar el directorio de usuarios\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/users?page=1&limit=5",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - sort por campo interno es rechazado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"El API rechaza ordenar por un campo interno\", function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 400) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=5&sort=deletedAt",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - conteo previo a payload inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.environment.set(\"client_orders_before_invalid\", String(page.totalElements));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - rechazar cantidad cero",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Órdenes rechaza cantidad cero\", function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 400) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Caso de prueba Postman para validar autorización e integridad\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 0\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras payload inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.test(\"El rechazo de cantidad cero no persiste una orden\", function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get(\"client_orders_before_invalid\"))); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - referencia de producto inexistente es rechazada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Órdenes rechaza productos inexistentes\", function () { pm.response.to.have.status(422); });",
+                  "if (pm.response.code === 422) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Prueba de referencia inexistente\",\n  \"items\": [\n    {\n      \"productId\": \"00000000-0000-4000-8000-000000000001\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras referencia inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La referencia inexistente no persiste una orden', function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get('client_orders_before_invalid'))); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - crear orden con el producto generado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{run_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"observations\": \"Orden creada por la colección automatizada de Postman\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1,\n      \"unitPrice\": 0\n    }\n  ],\n  \"userId\": \"00000000-0000-4000-8000-000000000001\",\n  \"total\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -546,11 +1366,89 @@
                   "const order = pm.response.json();",
                   "pm.test('La respuesta contiene id y versión', function () { pm.expect(order.id).to.be.a('string').and.not.empty; pm.expect(order.version).to.be.a('number'); });",
                   "pm.environment.set('order_id', order.id);",
-                  "pm.environment.set('order_version', String(order.version));"
+                  "pm.environment.set('order_version', String(order.version));",
+                  "pm.environment.set('order_initial_version', String(order.version));",
+                  "pm.test('Orden conserva identidad, estado y precio del catálogo', function () { pm.expect(order.userId).to.equal(pm.environment.get('customer_user_id')); pm.expect(order.status).to.equal('PENDING'); pm.expect(Number(order.total)).to.equal(19.9); pm.expect(order.items[0].productId).to.equal(pm.environment.get('product_id')); pm.expect(Number(order.items[0].unitPrice)).to.equal(19.9); pm.expect(Number(order.items[0].subtotal)).to.equal(19.9); });",
+                  "pm.test('La orden responde con el mismo X-Request-Id', function () { pm.expect(pm.response.headers.get('X-Request-Id')).to.equal(pm.environment.get('run_id')); });"
                 ]
               }
             }
           ]
+        },
+        {
+          "name": "Órdenes - CLIENTE no puede cambiar estado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"CLIENTE no puede cambiar el estado\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}/status",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CONFIRMED\",\n  \"version\": {{order_version}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras rechazo de CLIENTE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de la orden responde 200', function () { pm.response.to.have.status(200); });",
+                  "const order = pm.response.json();",
+                  "pm.test('El rechazo conserva estado y versión', function () { pm.expect(order.status).to.equal('PENDING'); pm.expect(String(order.version)).to.equal(pm.environment.get('order_initial_version')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         }
       ],
       "auth": {
@@ -568,7 +1466,81 @@
       "name": "4. OPERADOR - confirmar orden",
       "item": [
         {
-          "name": "Login OPERADOR",
+          "name": "Usuarios - OPERADOR no puede listar usuarios",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"OPERADOR no puede consultar el directorio de usuarios\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/users?page=1&limit=5",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - conteo previo a rechazo OPERADOR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.environment.set(\"orders_before_operator_rejection\", String(page.totalElements));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - OPERADOR no puede crear orden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"OPERADOR no puede crear órdenes\", function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -579,48 +1551,132 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"identifier\": \"{{operator_identifier}}\",\n  \"password\": \"{{seed_password}}\"\n}",
+              "raw": "{\n  \"observations\": \"Caso de prueba Postman para validar autorización e integridad\",\n  \"items\": [\n    {\n      \"productId\": \"{{product_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "url": "{{base_url}}/api/v1/auth/login",
+            "url": "{{base_url}}/api/v1/orders",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
             }
-          },
+          }
+        },
+        {
+          "name": "Órdenes - estado tras rechazo OPERADOR",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Login OPERADOR responde 200', function () { pm.response.to.have.status(200); });",
-                  "const login = pm.response.json();",
-                  "function saveOperatorSession(session) {",
-                  "  pm.test('Login OPERADOR entrega una sesión', function () { pm.expect(session.accessToken, JSON.stringify(session)).to.be.a('string').and.not.empty; });",
-                  "  if (!session.accessToken) return;",
-                  "  pm.environment.set('access_token', session.accessToken);",
-                  "  pm.environment.set('operator_token', session.accessToken);",
-                  "  if (session.user && session.user.id) pm.environment.set('operator_user_id', session.user.id);",
-                  "  pm.test('La cuenta tiene rol OPERADOR', function () { pm.expect(session.user.roles).to.include('OPERADOR'); });",
-                  "}",
-                  "pm.environment.unset('totp_challenge_id');",
-                  "pm.environment.unset('access_token');",
-                  "pm.environment.unset('operator_token');",
-                  "const expectedMfa = pm.environment.get('mfa_method') || 'none';",
-                  "if (login.requiresPasswordChange) {",
-                  "  pm.test('La cuenta seed no debe requerir cambio inicial de contraseña', function () { pm.expect.fail('Completa el cambio de contraseña inicial antes de usar esta colección.'); });",
-                  "} else {",
-                  "  pm.test('Login OPERADOR entrega sesión sin desafío MFA en modo none', function () { pm.expect(expectedMfa).to.equal('none'); pm.expect(login.accessToken, JSON.stringify(login)).to.be.a('string').and.not.empty; pm.expect(Boolean(login.requiresTotpEnrollment || login.requiresTotp || login.requiresEmailCode)).to.equal(false); });",
-                  "  if (expectedMfa === 'none' && login.accessToken) saveOperatorSession(login);",
-                  "}"
+                  "pm.test('Consulta de órdenes responde 200', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('La página informa el total de órdenes', function () { pm.expect(page.totalElements).to.be.a('number'); });",
+                  "pm.test(\"El rechazo de OPERADOR no persiste una orden\", function () { pm.expect(page.totalElements).to.equal(Number(pm.environment.get(\"orders_before_operator_rejection\"))); });"
                 ]
               }
             }
-          ]
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders?page=0&size=100",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Órdenes - OPERADOR rechaza transición inválida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"PENDING no puede saltar directamente a COMPLETED\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}/status",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\",\n  \"version\": {{order_version}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras transición inválida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de la orden responde 200', function () { pm.response.to.have.status(200); });",
+                  "const order = pm.response.json();",
+                  "pm.test('La transición inválida no modifica la orden', function () { pm.expect(order.status).to.equal('PENDING'); pm.expect(String(order.version)).to.equal(pm.environment.get('order_initial_version')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         },
         {
           "name": "Órdenes - confirmar como OPERADOR",
@@ -657,6 +1713,81 @@
               }
             }
           ]
+        },
+        {
+          "name": "Órdenes - OPERADOR rechaza versión obsoleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"La versión obsoleta se rechaza\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) { const completed = JSON.parse(pm.environment.get('completed_requests') || '[]'); if (!completed.includes(pm.info.requestName)) { completed.push(pm.info.requestName); pm.environment.set('completed_requests', JSON.stringify(completed)); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}/status",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CONFIRMED\",\n  \"version\": {{order_initial_version}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Órdenes - estado tras versión obsoleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consulta de la orden responde 200', function () { pm.response.to.have.status(200); });",
+                  "const order = pm.response.json();",
+                  "pm.test('La versión obsoleta no revierte la orden', function () { pm.expect(order.status).to.equal('CONFIRMED'); pm.expect(String(order.version)).to.equal(pm.environment.get('order_version')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/orders/{{order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operator_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         },
         {
           "name": "Órdenes - consultar la orden",

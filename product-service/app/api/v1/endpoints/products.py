@@ -50,7 +50,6 @@ from app.security.dependencies import (
 )
 
 from app.security.roles import (
-    ADMIN_ONLY,
     PRODUCT_WRITE_ROLES,
     READ_ROLES,
 )
@@ -63,14 +62,20 @@ router = APIRouter(
 
 # ============================================================
 # CREAR
-# ADMIN
+# OPERADOR
 # ============================================================
 
 
 @router.post(
+    "",
+    response_model=ProductRead,
+    status_code=status.HTTP_201_CREATED,
+)
+@router.post(
     "/",
     response_model=ProductRead,
     status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
 )
 def create_product_endpoint(
     payload: ProductCreate,
@@ -113,8 +118,13 @@ def create_product_endpoint(
 
 
 @router.get(
+    "",
+    response_model=list[ProductRead],
+)
+@router.get(
     "/",
     response_model=list[ProductRead],
+    include_in_schema=False,
 )
 def list_products_endpoint(
     page: int = Query(
@@ -172,7 +182,7 @@ def get_product_endpoint(
 
 # ============================================================
 # ACTUALIZAR
-# ADMIN
+# OPERADOR
 # ============================================================
 
 
@@ -247,7 +257,7 @@ def update_product_endpoint(
 
 # ============================================================
 # ELIMINAR
-# SOLO ADMIN
+# SOLO OPERADOR
 # ============================================================
 
 
@@ -257,7 +267,7 @@ def update_product_endpoint(
 )
 def delete_product_endpoint(
     product_id: UUID,
-    current_user: AuthenticatedUser = Depends(require_roles(*ADMIN_ONLY)),
+    current_user: AuthenticatedUser = Depends(require_roles(*PRODUCT_WRITE_ROLES)),
     db: Session = Depends(get_db),
 ):
 

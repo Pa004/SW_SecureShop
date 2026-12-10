@@ -13,21 +13,14 @@ READ_ROLES = (
 
 
 # ============================================================
-# ESCRITURA EN EL CATÁLOGO: solo ADMIN
-#
-# El OPERADOR (recaudador) solo cambia estados de órdenes
-# en Order Service; aquí únicamente puede leer.
+# ESCRITURA EN EL CATÁLOGO: solo OPERADOR
 # ============================================================
 
 # Gestión de productos
-PRODUCT_WRITE_ROLES = (ROLE_ADMIN,)
+PRODUCT_WRITE_ROLES = (ROLE_OPERATOR,)
 
 # Gestión de categorias
-CATEGORY_WRITE_ROLES = (ROLE_ADMIN,)
+CATEGORY_WRITE_ROLES = (ROLE_OPERATOR,)
 
 # Gestión de relaciones producto-categoría
-PRODUCT_CATEGORY_WRITE_ROLES = (ROLE_ADMIN,)
-
-
-# Operaciones administrativas
-ADMIN_ONLY = (ROLE_ADMIN,)
+PRODUCT_CATEGORY_WRITE_ROLES = (ROLE_OPERATOR,)

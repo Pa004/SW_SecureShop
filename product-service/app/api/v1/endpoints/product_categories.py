@@ -73,7 +73,7 @@ router = APIRouter(
 # Asignar una categoría a un producto.
 #
 # Seguridad:
-# ADMIN
+# OPERADOR
 # ============================================================
 
 
@@ -85,7 +85,7 @@ router = APIRouter(
     description=(
         "Crea una relación entre "
         "un producto y una categoría. "
-        "Requiere rol ADMIN."
+        "Requiere rol OPERADOR."
     ),
 )
 def create_product_category_endpoint(
@@ -226,7 +226,6 @@ def list_product_categories_endpoint(
 # Obtener categorías asignadas a un producto.
 #
 # Seguridad:
-# ADMIN
 # OPERADOR
 # CLIENTE
 # ============================================================
@@ -284,7 +283,6 @@ def get_categories_of_product_endpoint(
 # Obtener productos asociados a una categoría.
 #
 # Seguridad:
-# ADMIN
 # OPERADOR
 # CLIENTE
 # ============================================================
@@ -342,7 +340,6 @@ def get_products_of_category_endpoint(
 # Obtener una relación específica.
 #
 # Seguridad:
-# ADMIN
 # OPERADOR
 # CLIENTE
 # ============================================================
@@ -386,7 +383,7 @@ def get_product_category_endpoint(
 # estado = true / false
 #
 # Seguridad:
-# ADMIN
+# OPERADOR
 # ============================================================
 
 
@@ -398,7 +395,7 @@ def get_product_category_endpoint(
     description=(
         "Actualiza una relación entre "
         "producto y categoría. "
-        "Requiere rol ADMIN."
+        "Requiere rol OPERADOR."
     ),
 )
 def update_product_category_endpoint(
@@ -460,7 +457,7 @@ def update_product_category_endpoint(
 # Eliminar una relación.
 #
 # Seguridad:
-# ADMIN
+# OPERADOR
 # ============================================================
 
 
@@ -471,7 +468,7 @@ def update_product_category_endpoint(
     description=(
         "Elimina una relación entre "
         "producto y categoría. "
-        "Requiere rol ADMIN."
+        "Requiere rol OPERADOR."
     ),
 )
 def delete_product_category_endpoint(

@@ -22,6 +22,7 @@ import { Public } from './decorators/public/public.decorator.js';
 import { LoginDto } from './dto/login.dto/login.dto.js';
 import { CurrentUser } from './decorators/current-user/current-user.decorator.js';
 import type { AuthenticatedUser } from './interfaces/authenticated-user/authenticated-user.interface.js';
+import { Roles } from './decorators/roles/roles.decorator.js';
 
 /*
  * Refresh token: solo en cookie HttpOnly,
@@ -115,8 +116,8 @@ export class AuthController {
     return this.deliver(response, await this.authService.completeGoogle(dto));
   }
 
-  @Public()
   @Post('google/register')
+  @Roles('ADMIN')
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   registerGoogle(@Body() dto: GoogleRegisterDto) {
